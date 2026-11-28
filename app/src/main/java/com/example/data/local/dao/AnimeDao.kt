@@ -87,6 +87,9 @@ interface AnimeDao {
   @Query("UPDATE anime SET isFavorite = :isFavorite WHERE id = :animeId")
   suspend fun setFavorite(animeId: Long, isFavorite: Boolean)
 
+  @Query("UPDATE anime SET malLookupDone = :done WHERE id = :animeId")
+  suspend fun setMalLookupDone(animeId: Long, done: Boolean)
+
   @Query("DELETE FROM anime WHERE id NOT IN (SELECT DISTINCT animeId FROM episodes)")
   suspend fun deleteEmptyAnime()
 }

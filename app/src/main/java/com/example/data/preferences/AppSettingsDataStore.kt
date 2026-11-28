@@ -36,7 +36,7 @@ data class AppSettings(
 
   // VLC Video & Hardware Acceleration
   val hardwareAccelerationMode: String = "auto", // auto, hardware, software
-  val defaultAspectRatio: String = "fit", // fit, fill, zoom, 16_9, 4_3
+  val defaultAspectRatio: String = "fit", // fit, fill, 16_9, 4_3, 21_9
   val playerOrientationMode: String = "sensor_landscape", // sensor_landscape, locked_landscape, system
   val enablePictureInPicture: Boolean = true,
   val keepScreenOn: Boolean = true,
@@ -71,7 +71,8 @@ data class AppSettings(
   val backgroundAudioPlay: Boolean = false,
   val nightDimmerPercent: Int = 0, // 0..60
   val defaultRepeatMode: String = "off", // off, one, all
-  val subtitleDelayMs: Int = 0 // -5000..5000
+  val subtitleDelayMs: Int = 0, // -5000..5000
+  val audioDelayMs: Int = 0 // -5000..5000
 )
 
 @Singleton
@@ -124,6 +125,7 @@ class AppSettingsDataStore @Inject constructor(
     val NIGHT_DIMMER_PERCENT = intPreferencesKey("night_dimmer_percent")
     val DEFAULT_REPEAT_MODE = stringPreferencesKey("default_repeat_mode")
     val SUBTITLE_DELAY_MS = intPreferencesKey("subtitle_delay_ms")
+    val AUDIO_DELAY_MS = intPreferencesKey("audio_delay_ms")
   }
 
   val settingsFlow: Flow<AppSettings> = context.dataStore.data.map { prefs ->
@@ -138,7 +140,9 @@ class AppSettingsDataStore @Inject constructor(
       autoEnableSubtitles = prefs[Keys.AUTO_SUBTITLES] ?: true,
       watchedThresholdPercent = prefs[Keys.WATCHED_THRESHOLD] ?: 90,
       hardwareAccelerationMode = prefs[Keys.HW_ACCEL_MODE] ?: "auto",
-      defaultAspectRatio = prefs[Keys.DEFAULT_ASPECT_RATIO] ?: "fit",
+      defaultAspectRatio = (prefs[Keys.DEFAULT_ASPECT_RATIO] ?: "fit").let {
+        if (it == "zoom") "fit" else it
+      },
       playerOrientationMode = prefs[Keys.PLAYER_ORIENTATION] ?: "sensor_landscape",
       enablePictureInPicture = prefs[Keys.ENABLE_PIP] ?: true,
       keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: true,
@@ -165,7 +169,8 @@ class AppSettingsDataStore @Inject constructor(
       backgroundAudioPlay = prefs[Keys.BACKGROUND_AUDIO_PLAY] ?: false,
       nightDimmerPercent = prefs[Keys.NIGHT_DIMMER_PERCENT] ?: 0,
       defaultRepeatMode = prefs[Keys.DEFAULT_REPEAT_MODE] ?: "off",
-      subtitleDelayMs = prefs[Keys.SUBTITLE_DELAY_MS] ?: 0
+      subtitleDelayMs = prefs[Keys.SUBTITLE_DELAY_MS] ?: 0,
+      audioDelayMs = prefs[Keys.AUDIO_DELAY_MS] ?: 0
     )
   }
 
@@ -344,6 +349,10 @@ class AppSettingsDataStore @Inject constructor(
     context.dataStore.edit { prefs -> prefs[Keys.SUBTITLE_DELAY_MS] = delayMs.coerceIn(-5000, 5000) }
   }
 
+  suspend fun setAudioDelayMs(delayMs: Int) {
+    context.dataStore.edit { prefs -> prefs[Keys.AUDIO_DELAY_MS] = delayMs.coerceIn(-5000, 5000) }
+  }
+
   suspend fun resetPlaybackDefaults() {
     context.dataStore.edit { prefs ->
       prefs[Keys.DEFAULT_SPEED] = 1.0f
@@ -379,6 +388,7 @@ class AppSettingsDataStore @Inject constructor(
       prefs[Keys.NIGHT_DIMMER_PERCENT] = 0
       prefs[Keys.DEFAULT_REPEAT_MODE] = "off"
       prefs[Keys.SUBTITLE_DELAY_MS] = 0
+      prefs[Keys.AUDIO_DELAY_MS] = 0
     }
   }
 }

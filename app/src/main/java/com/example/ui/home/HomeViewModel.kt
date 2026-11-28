@@ -13,10 +13,16 @@ import com.example.data.preferences.AppSettingsDataStore
 import com.example.data.repository.AnimeRepository
 import com.example.data.scanner.MediaStoreScanner
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -93,10 +99,30 @@ class HomeViewModel @Inject constructor(
   private val settingsDataStore: AppSettingsDataStore
 ) : ViewModel() {
 
-  private val isScanning = MutableStateFlow(false)
   private val hasScannedOnce = MutableStateFlow(false)
   private val scanError = MutableStateFlow<String?>(null)
   private val filterCriteria = MutableStateFlow(FilterCriteria())
+
+  @OptIn(FlowPreview::class)
+  private fun observeFolderListChanges() {
+    viewModelScope.launch {
+      settingsDataStore.settingsFlow
+        .filter { it.hasCompletedOnboarding }
+        .map { it.scanFolders to it.scanTreeUris }
+        .distinctUntilChanged()
+        .drop(1)
+        .debounce(150L)
+        .collect { folderSignature ->
+          if (hasScannedOnce.value && folderSignature != repository.lastScannedFolderSignature) {
+            refreshLibrary()
+          }
+        }
+    }
+  }
+
+  init {
+    observeFolderListChanges()
+  }
 
   val uiState: StateFlow<HomeUiState> = combine(
     repository.observeLibrary(),
@@ -108,7 +134,7 @@ class HomeViewModel @Inject constructor(
     repository.observeAllPlaylistMemberships(),
     settingsDataStore.settingsFlow,
     filterCriteria,
-    isScanning,
+    repository.isScanning,
     hasScannedOnce,
     scanError
   ) { values ->
@@ -291,15 +317,14 @@ class HomeViewModel @Inject constructor(
   )
 
   fun scanIfNeeded() {
-    if (!hasScannedOnce.value && !isScanning.value) {
+    if (!hasScannedOnce.value && !repository.isScanning.value) {
       refreshLibrary()
     }
   }
 
   fun refreshLibrary() {
-    if (isScanning.value) return
+    if (repository.isScanning.value) return
     viewModelScope.launch {
-      isScanning.value = true
       scanError.value = null
       runCatching {
         repository.scanConfiguredFolders()
@@ -307,7 +332,6 @@ class HomeViewModel @Inject constructor(
         scanError.value = throwable.localizedMessage ?: "Error"
       }
       hasScannedOnce.value = true
-      isScanning.value = false
     }
   }
 

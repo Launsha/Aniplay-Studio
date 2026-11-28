@@ -13,12 +13,23 @@ object AnimeTitleParser {
   private val parenTagRegex = Regex("""\(([^)]*)\)""")
   private val yearRegex = Regex("""\b(19[89]\d|20[0-2]\d)\b""")
   private val techTokenRegex = Regex(
-    """(?i)\b(1080p|720p|480p|360p|2160p|4k|8bit|10bit|hi10p|hevc|h264|h265|x264|x265|av1|aac|flac|opus|web-dl|webrip|bdrip|bluray|dvdrip|hdrip|multi-sub|multisub|sub\s*indo|indo\s*sub|raw|uncensored|dual\s*audio)\b"""
+    """(?i)\b(1080p|720p|480p|360p|2160p|4k|8bit|10bit|hi10p|hevc|h264|h265|x264|x265|av1|aac|flac|opus|web-dl|webrip|bdrip|bluray|blu-ray|dvdrip|hdrip|multi-sub|multisub|sub\s*indo|indo\s*sub|raw|uncensored|dual\s*audio)\b"""
   )
   private val knownGenres = listOf(
     "Action", "Adventure", "Comedy", "Drama", "Fantasy", "Horror",
     "Isekai", "Mecha", "Mystery", "Psychological", "Romance",
     "Sci-Fi", "Slice of Life", "Sports", "Supernatural", "Thriller"
+  )
+
+  private val genericSeasonRegex = Regex("""^(?:season|s)\s*\d+$""", RegexOption.IGNORE_CASE)
+  private val genericSubfolderNames = setOf(
+    "sub", "subs", "subtitle", "subtitles",
+    "extra", "extras", "batch",
+    "1080p", "720p", "480p", "360p", "2160p", "4k",
+    "bd", "bdrip", "bluray", "blu-ray"
+  )
+  private val fallbackRootFolderNames = setOf(
+    "download", "downloads", "anime", "video", "videos", "movies", "movie"
   )
 
   // Matches e.g. "Title - 05", "Title - Ep 05", "Title Episode 12", "Title S01E05", "Title #05"
@@ -27,36 +38,133 @@ object AnimeTitleParser {
   private val explicitEpisodeRegex = Regex("""(?i)^(.*?)[.\s_-]*(?:episode|eps?|#)\s*0*(\d{1,4})(?:v\d+)?(?:\b.*)?$""")
   private val trailingNumberRegex = Regex("""^(.*?)\s+0*(\d{1,4})(?:v\d+)?$""")
   private val standaloneNumberRegex = Regex("""^(?:ep(?:isode)?\.?\s*)?0*(\d{1,4})(?:v\d+)?$""", RegexOption.IGNORE_CASE)
+  private val leadingNumberRegex = Regex("""^(?:ep(?:isode)?\.?\s*)?0*(\d{1,4})(?:v\d+)?\b.*$""", RegexOption.IGNORE_CASE)
 
   fun parse(fileName: String, parentFolderName: String?): ParsedAnimeInfo {
-    val baseName = fileName.substringBeforeLast('.')
-    val folderClean = parentFolderName
-      ?.trim()
-      ?.takeIf { it.isNotBlank() && !isRootDownloadFolder(it) }
+    val chain = listOfNotNull(parentFolderName?.trim()?.takeIf { it.isNotBlank() })
+    return parseWithFolderContext(
+      fileName = fileName,
+      folderChain = chain,
+      configuredRootPaths = emptySet(),
+      isTreeScan = false
+    )
+  }
 
-    val allTags = mutableListOf<String>()
-    bracketTagRegex.findAll(baseName).forEach { allTags.add(it.groupValues[1]) }
-    parenTagRegex.findAll(baseName).forEach { allTags.add(it.groupValues[1]) }
-    folderClean?.let { allTags.add(it) }
+  fun parseWithFolderContext(
+    fileName: String,
+    folderChain: List<String>,
+    configuredRootPaths: Set<String> = emptySet(),
+    isTreeScan: Boolean = false
+  ): ParsedAnimeInfo {
+    val resolvedFolder = resolveAnimeFolderName(
+      folderChain = folderChain,
+      configuredRootPaths = configuredRootPaths,
+      isTreeScan = isTreeScan
+    )
+    if (resolvedFolder != null) {
+      val cleanedFolderTitle = cleanFolderTitle(resolvedFolder)
+      if (cleanedFolderTitle.isNotBlank()) {
+        val folderTags = collectTags(resolvedFolder)
+        val fileTags = collectTags(fileName.substringBeforeLast('.'))
+        val allTags = folderTags + resolvedFolder + fileTags
+        val detectedYear = extractYear(allTags, resolvedFolder)
+          ?: extractYear(fileTags, fileName.substringBeforeLast('.'))
+        val detectedGenre = extractGenre(allTags)
+        val episodeNum = extractEpisodeNumberFromFileName(fileName)
+        return ParsedAnimeInfo(
+          title = cleanedFolderTitle,
+          episodeNumber = episodeNum,
+          releaseYear = detectedYear,
+          genre = detectedGenre
+        )
+      }
+    }
+    return parseFromFileName(fileName)
+  }
 
-    val detectedYear = extractYear(allTags, baseName)
-    val detectedGenre = extractGenre(allTags)
+  fun resolveAnimeFolderName(
+    folderChain: List<String>,
+    configuredRootPaths: Set<String> = emptySet(),
+    isTreeScan: Boolean = false
+  ): String? {
+    for (idx in folderChain.lastIndex downTo 0) {
+      val name = folderChain[idx].trim()
+      if (name.isBlank()) continue
+      if (isGenericSubfolder(name)) continue
+      if (isFallbackRootFolderName(name)) return null
+      if (!isTreeScan && configuredRootPaths.isNotEmpty()) {
+        val candidatePath = folderChain.subList(0, idx + 1)
+          .joinToString("/") { it.trim() }
+          .lowercase()
+        val isRoot = configuredRootPaths.any { root ->
+          candidatePath == root || candidatePath.endsWith("/$root")
+        }
+        if (isRoot) return null
+      }
+      return name
+    }
+    return null
+  }
 
-    // Remove bracketed/parenthesized metadata tags to isolate core title & episode
-    var core = baseName
+  fun cleanFolderTitle(rawFolderName: String): String {
+    var cleaned = rawFolderName
       .replace(bracketTagRegex, " ")
       .replace(parenTagRegex, " ")
       .replace('_', ' ')
       .replace(techTokenRegex, " ")
       .replace(Regex("""\s+"""), " ")
       .trim()
-      .trim('-', '.', '_')
+      .trim('-', '–', '—', '.', '_')
       .trim()
 
-    // Normalize dots when title uses dot-separated naming like "Attack.on.Titan.S01E02"
-    if (!core.contains(' ') && core.contains('.')) {
-      core = core.replace('.', ' ').replace(Regex("""\s+"""), " ").trim()
+    if (!cleaned.contains(' ') && cleaned.contains('.')) {
+      cleaned = cleaned.replace('.', ' ').replace(Regex("""\s+"""), " ").trim()
     }
+    return cleanTitleSegment(cleaned)
+  }
+
+  fun extractEpisodeNumberFromFileName(fileName: String): Int {
+    val core = normalizeFileNameCore(fileName)
+
+    seasonEpisodeRegex.find(core)?.let { match ->
+      val epNum = match.groupValues[3].toIntOrNull()
+      if (epNum != null && epNum >= 1) return epNum
+    }
+
+    dashEpisodeRegex.find(core)?.let { match ->
+      val epNum = match.groupValues[2].toIntOrNull()
+      if (epNum != null && epNum in 1..1900) return epNum
+    }
+
+    explicitEpisodeRegex.find(core)?.let { match ->
+      val epNum = match.groupValues[2].toIntOrNull()
+      if (epNum != null && epNum in 1..1900) return epNum
+    }
+
+    standaloneNumberRegex.find(core)?.let { match ->
+      val num = match.groupValues[1].toIntOrNull()
+      if (num != null && num in 1..1900) return num
+    }
+
+    trailingNumberRegex.find(core)?.let { match ->
+      val num = match.groupValues[2].toIntOrNull()
+      if (num != null && num in 1..1900) return num
+    }
+
+    leadingNumberRegex.find(core)?.let { match ->
+      val num = match.groupValues[1].toIntOrNull()
+      if (num != null && num in 1..1900) return num
+    }
+
+    return 1
+  }
+
+  private fun parseFromFileName(fileName: String): ParsedAnimeInfo {
+    val baseName = fileName.substringBeforeLast('.')
+    val allTags = collectTags(baseName)
+    val detectedYear = extractYear(allTags, baseName)
+    val detectedGenre = extractGenre(allTags)
+    val core = normalizeFileNameCore(fileName)
 
     var parsedTitle: String? = null
     var parsedEpisode: Int? = null
@@ -103,7 +211,6 @@ object AnimeTitleParser {
       if (trailingMatch != null) {
         val rawTitle = cleanTitleSegment(trailingMatch.groupValues[1])
         val num = trailingMatch.groupValues[2].toIntOrNull()
-        // Avoid misinterpreting a release year (e.g. 2024) as episode 2024
         if (num != null && num in 1..1900 && rawTitle.isNotBlank()) {
           parsedTitle = rawTitle
           parsedEpisode = num
@@ -117,15 +224,11 @@ object AnimeTitleParser {
         val num = standaloneMatch.groupValues[1].toIntOrNull()
         if (num != null && num in 1..1900) {
           parsedEpisode = num
-          // Title missing from filename -> fall back to parent folder name
-          parsedTitle = folderClean
         }
       }
     }
 
-    // Fallback rule: if parsing fails, use parent folder name as title (or cleaned filename if directly in Download)
     val finalTitle = parsedTitle?.takeIf { it.isNotBlank() }
-      ?: folderClean
       ?: cleanTitleSegment(core).ifBlank { baseName }
 
     val finalEpisode = (parsedEpisode ?: 1).coerceAtLeast(1)
@@ -136,6 +239,31 @@ object AnimeTitleParser {
       releaseYear = detectedYear,
       genre = detectedGenre
     )
+  }
+
+  private fun normalizeFileNameCore(fileName: String): String {
+    val baseName = fileName.substringBeforeLast('.')
+    var core = baseName
+      .replace(bracketTagRegex, " ")
+      .replace(parenTagRegex, " ")
+      .replace('_', ' ')
+      .replace(techTokenRegex, " ")
+      .replace(Regex("""\s+"""), " ")
+      .trim()
+      .trim('-', '.', '_')
+      .trim()
+
+    if (!core.contains(' ') && core.contains('.')) {
+      core = core.replace('.', ' ').replace(Regex("""\s+"""), " ").trim()
+    }
+    return core
+  }
+
+  private fun collectTags(raw: String): List<String> {
+    val tags = mutableListOf<String>()
+    bracketTagRegex.findAll(raw).forEach { tags.add(it.groupValues[1]) }
+    parenTagRegex.findAll(raw).forEach { tags.add(it.groupValues[1]) }
+    return tags
   }
 
   private fun cleanTitleSegment(raw: String): String {
@@ -166,8 +294,12 @@ object AnimeTitleParser {
     return matched ?: "Anime"
   }
 
-  private fun isRootDownloadFolder(name: String): Boolean {
-    return name.equals("Download", ignoreCase = true) ||
-      name.equals("Downloads", ignoreCase = true)
+  private fun isGenericSubfolder(name: String): Boolean {
+    val trimmed = name.trim()
+    return genericSeasonRegex.matches(trimmed) || trimmed.lowercase() in genericSubfolderNames
+  }
+
+  private fun isFallbackRootFolderName(name: String): Boolean {
+    return name.trim().lowercase() in fallbackRootFolderNames
   }
 }

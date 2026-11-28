@@ -31,7 +31,8 @@ object DatabaseModule {
       .addMigrations(
         AnimeDatabase.MIGRATION_1_2,
         AnimeDatabase.MIGRATION_2_3,
-        AnimeDatabase.MIGRATION_3_4
+        AnimeDatabase.MIGRATION_3_4,
+        AnimeDatabase.MIGRATION_4_5
       )
       .build()
   }

@@ -23,7 +23,12 @@ import com.example.data.scanner.MediaStoreScanner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -49,6 +54,14 @@ class AnimeRepository @Inject constructor(
   private val settingsDataStore: AppSettingsDataStore,
   private val jikanApiService: JikanApiService
 ) {
+
+  private val scanMutex = Mutex()
+  private val _isScanning = MutableStateFlow(false)
+  val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
+
+  @Volatile
+  var lastScannedFolderSignature: Pair<Set<String>, Set<String>>? = null
+    private set
 
   fun observeLibrary(): Flow<List<AnimeWithStats>> = animeDao.observeAllAnimeWithStats()
 
@@ -87,179 +100,294 @@ class AnimeRepository @Inject constructor(
   }
 
   suspend fun scanConfiguredFolders(): ScanSummary = withContext(Dispatchers.IO) {
-    val settings = settingsDataStore.settingsFlow.first()
-    val scannedFiles = scanner.scanConfiguredFolders(
-      allowedFolders = settings.scanFolders,
-      treeUris = settings.scanTreeUris
-    )
+    scanMutex.withLock {
+      val settings = settingsDataStore.settingsFlow.first()
+      val folderSignature = settings.scanFolders to settings.scanTreeUris
+      lastScannedFolderSignature = folderSignature
 
-    val existingEpisodesByUri = episodeDao.getAllSync().associateBy { it.fileUri }
-    val existingAnimeAll = animeDao.getAllSync()
-    val existingAnimeByTitle = existingAnimeAll.associateBy { it.title.lowercase() }
-
-    // Map existing episode -> anime so user-renamed titles keep matching their files
-    val existingAnimeById = existingAnimeAll.associateBy { it.id }
-
-    val groupedByTitle = scannedFiles.groupBy { file ->
-      val existingEp = existingEpisodesByUri[file.fileUri]
-      val existingAnime = existingEp?.let { existingAnimeById[it.animeId] }
-      if (existingAnime != null && existingAnime.isUserEdited) {
-        existingAnime.title
-      } else {
-        file.parsedInfo.title
+      val existingEpisodes = episodeDao.getAllSync()
+      if (settings.scanFolders.isEmpty() && settings.scanTreeUris.isEmpty() && existingEpisodes.isEmpty()) {
+        return@withLock ScanSummary(animeCount = 0, episodeCount = 0)
       }
-    }
 
-    val activeUris = mutableSetOf<String>()
-    val animeIdsToEnrich = mutableListOf<Pair<Long, String>>()
+      _isScanning.value = true
+      try {
+        val scannedFiles = scanner.scanConfiguredFolders(
+          allowedFolders = settings.scanFolders,
+          treeUris = settings.scanTreeUris
+        )
 
-    for ((title, files) in groupedByTitle) {
-      val sortedFiles = files.sortedWith(
-        compareBy({ it.parsedInfo.episodeNumber }, { it.fileName })
-      )
-      val firstFile = sortedFiles.first()
-      val existingAnime = existingAnimeByTitle[title.lowercase()]
-      val detectedYear = sortedFiles.firstNotNullOfOrNull { it.parsedInfo.releaseYear }
-      val detectedGenre = sortedFiles
-        .map { it.parsedInfo.genre }
-        .firstOrNull { it != "Anime" }
-        ?: "Anime"
-      val fallbackReleaseDate = detectedYear?.toString().orEmpty()
+        val existingEpisodesByUri = existingEpisodes.associateBy { it.fileUri }
+        val existingAnimeAll = animeDao.getAllSync()
+        val existingAnimeById = existingAnimeAll.associateBy { it.id }
+        val existingAnimeByTitle = existingAnimeAll.associateBy { it.title.lowercase() }
 
-      val animeId = if (existingAnime != null) {
-        if (existingAnime.isUserEdited) {
-          animeDao.update(
-            existingAnime.copy(
-              coverUri = firstFile.fileUri,
-              episodeCount = sortedFiles.size
-            )
-          )
-        } else {
-          animeDao.update(
-            existingAnime.copy(
-              coverUri = firstFile.fileUri,
-              episodeCount = sortedFiles.size,
-              genre = if (existingAnime.genre == "Anime" && detectedGenre != "Anime") detectedGenre else existingAnime.genre,
-              releaseYear = existingAnime.releaseYear ?: detectedYear,
-              releaseDate = existingAnime.releaseDate.ifBlank { fallbackReleaseDate }
-            )
-          )
-          if (settings.autoEnrichMal && existingAnime.malId == null) {
-            animeIdsToEnrich.add(existingAnime.id to existingAnime.title)
+        // Group scanned files by resolved title, preserving any user-edited anime title.
+        val groupedByTitleKey = linkedMapOf<String, MutableList<com.example.data.scanner.ScannedVideoFile>>()
+        val displayTitleForKey = mutableMapOf<String, String>()
+        for (file in scannedFiles) {
+          val existingEp = existingEpisodesByUri[file.fileUri]
+          val existingAnime = existingEp?.let { existingAnimeById[it.animeId] }
+          val resolvedTitle = if (existingAnime != null && existingAnime.isUserEdited) {
+            existingAnime.title
+          } else {
+            file.parsedInfo.title
+          }
+          val key = resolvedTitle.lowercase()
+          displayTitleForKey.putIfAbsent(key, resolvedTitle)
+          groupedByTitleKey.getOrPut(key) { mutableListOf() }.add(file)
+        }
+
+        // Determine target AnimeEntity for each group without losing existing progress, favorites, playlists, or MAL link.
+        val claimedAnimeIds = mutableSetOf<Long>()
+        val targetAnimeForKey = mutableMapOf<String, AnimeEntity>()
+        for ((key, files) in groupedByTitleKey) {
+          val byTitle = existingAnimeByTitle[key]
+          if (byTitle != null && claimedAnimeIds.add(byTitle.id)) {
+            targetAnimeForKey[key] = byTitle
           }
         }
-        existingAnime.id
-      } else {
-        val insertedId = animeDao.insert(
-          AnimeEntity(
-            title = title,
-            coverUri = firstFile.fileUri,
-            episodeCount = sortedFiles.size,
-            genre = detectedGenre,
-            releaseYear = detectedYear,
-            releaseDate = fallbackReleaseDate,
-            lastPlayedAt = 0L
-          )
-        )
-        if (settings.autoEnrichMal) {
-          animeIdsToEnrich.add(insertedId to title)
+        for ((key, files) in groupedByTitleKey) {
+          if (key in targetAnimeForKey) continue
+          val candidateAnimeId = files
+            .mapNotNull { existingEpisodesByUri[it.fileUri]?.animeId }
+            .groupingBy { it }
+            .eachCount()
+            .entries
+            .sortedByDescending { it.value }
+            .firstOrNull { (animeId, _) ->
+              val anime = existingAnimeById[animeId]
+              anime != null && !anime.isUserEdited && animeId !in claimedAnimeIds
+            }?.key
+          if (candidateAnimeId != null) {
+            val anime = existingAnimeById.getValue(candidateAnimeId)
+            claimedAnimeIds.add(anime.id)
+            targetAnimeForKey[key] = anime
+          }
         }
-        insertedId
-      }
 
-      for (file in sortedFiles) {
-        activeUris.add(file.fileUri)
-        val existingEp = existingEpisodesByUri[file.fileUri]
-        if (existingEp != null) {
-          episodeDao.update(
-            existingEp.copy(
-              animeId = animeId,
-              number = file.parsedInfo.episodeNumber,
-              fileName = file.fileName,
-              folderPath = file.folderPath,
-              durationMs = if (file.durationMs > 0L) file.durationMs else existingEp.durationMs,
-              subtitleUri = existingEp.subtitleUri ?: file.subtitleUri
-            )
-          )
-        } else {
-          episodeDao.insert(
-            EpisodeEntity(
-              animeId = animeId,
-              number = file.parsedInfo.episodeNumber,
-              fileUri = file.fileUri,
-              fileName = file.fileName,
-              folderPath = file.folderPath,
-              durationMs = file.durationMs,
-              lastPositionMs = 0L,
-              isWatched = false,
-              subtitleUri = file.subtitleUri,
-              lastPlayedAt = 0L
-            )
+        val scannedUris = scannedFiles.mapTo(HashSet()) { it.fileUri }
+        val hasNewFiles = scannedFiles.any { it.fileUri !in existingEpisodesByUri }
+        val missingEpisodes = existingEpisodes.filter { it.fileUri !in scannedUris }
+        val hasMissingFiles = missingEpisodes.isNotEmpty()
+
+        var hasStructuralChanges = hasNewFiles || hasMissingFiles
+        if (!hasStructuralChanges) {
+          for ((key, files) in groupedByTitleKey) {
+            val displayTitle = displayTitleForKey.getValue(key)
+            val targetAnime = targetAnimeForKey[key]
+            if (targetAnime == null ||
+              targetAnime.episodeCount != files.size ||
+              (!targetAnime.isUserEdited && targetAnime.title != displayTitle)
+            ) {
+              hasStructuralChanges = true
+              break
+            }
+            for (file in files) {
+              val ep = existingEpisodesByUri[file.fileUri]
+              if (ep == null ||
+                ep.animeId != targetAnime.id ||
+                ep.number != file.parsedInfo.episodeNumber ||
+                ep.fileName != file.fileName ||
+                ep.folderPath != file.folderPath
+              ) {
+                hasStructuralChanges = true
+                break
+              }
+            }
+            if (hasStructuralChanges) break
+          }
+        }
+
+        if (!hasStructuralChanges) {
+          return@withLock ScanSummary(
+            animeCount = existingAnimeAll.size,
+            episodeCount = existingEpisodes.size
           )
         }
-      }
-    }
 
-    val staleIds = existingEpisodesByUri.values
-      .filter { it.fileUri !in activeUris }
-      .map { it.id }
+        val animeIdsToEnrich = mutableListOf<Pair<Long, String>>()
+        val updatedTitles = existingAnimeAll
+          .associate { it.id to it.title.lowercase() }
+          .toMutableMap()
 
-    if (staleIds.isNotEmpty()) {
-      episodeDao.deleteByIds(staleIds)
-    }
-    animeDao.deleteEmptyAnime()
+        for ((key, files) in groupedByTitleKey) {
+          val title = displayTitleForKey.getValue(key)
+          val sortedFiles = files.sortedWith(
+            compareBy({ it.parsedInfo.episodeNumber }, { it.fileName })
+          )
+          val firstFile = sortedFiles.first()
+          val existingAnime = targetAnimeForKey[key]
+          val detectedYear = sortedFiles.firstNotNullOfOrNull { it.parsedInfo.releaseYear }
+          val detectedGenre = sortedFiles
+            .map { it.parsedInfo.genre }
+            .firstOrNull { it != "Anime" }
+            ?: "Anime"
+          val fallbackReleaseDate = detectedYear?.toString().orEmpty()
 
-    // Fast MKV chapter + ASS/SRT OP/ED detection on unscanned episodes
-    if (settings.autoScanIntroOutro) {
-      val currentEpisodes = episodeDao.getAllSync()
-      for (ep in currentEpisodes) {
-        if (ep.introOutroSource.isBlank()) {
-          runCatching {
-            val detected = introOutroDetector.detectFastMetadataOnly(ep)
-            if (detected.hasAny) {
-              episodeDao.updateIntroOutro(
-                episodeId = ep.id,
-                introStartMs = detected.introStartMs,
-                introEndMs = detected.introEndMs,
-                outroStartMs = detected.outroStartMs,
-                outroEndMs = detected.outroEndMs,
-                source = detected.source
+          val animeId = if (existingAnime != null) {
+            val desiredTitle = if (existingAnime.isUserEdited) existingAnime.title else title
+            val titleConflict = updatedTitles.any { (otherId, otherTitleLower) ->
+              otherId != existingAnime.id && otherTitleLower == desiredTitle.lowercase()
+            }
+            val safeTitle = if (titleConflict) existingAnime.title else desiredTitle
+            val needsAnimeUpdate = existingAnime.episodeCount != sortedFiles.size ||
+              existingAnime.title != safeTitle ||
+              existingAnime.coverUri.isNullOrBlank()
+
+            if (needsAnimeUpdate) {
+              val nextAnime = if (existingAnime.isUserEdited) {
+                existingAnime.copy(
+                  coverUri = existingAnime.coverUri ?: firstFile.fileUri,
+                  episodeCount = sortedFiles.size
+                )
+              } else {
+                existingAnime.copy(
+                  title = safeTitle,
+                  coverUri = existingAnime.coverUri ?: firstFile.fileUri,
+                  episodeCount = sortedFiles.size,
+                  genre = if (existingAnime.genre == "Anime" && detectedGenre != "Anime") detectedGenre else existingAnime.genre,
+                  releaseYear = existingAnime.releaseYear ?: detectedYear,
+                  releaseDate = existingAnime.releaseDate.ifBlank { fallbackReleaseDate }
+                )
+              }
+              animeDao.update(nextAnime)
+              updatedTitles[existingAnime.id] = safeTitle.lowercase()
+            }
+
+            if (settings.autoEnrichMal &&
+              !existingAnime.isUserEdited &&
+              !existingAnime.malLookupDone &&
+              existingAnime.malId == null
+            ) {
+              animeIdsToEnrich.add(existingAnime.id to safeTitle)
+            }
+            existingAnime.id
+          } else {
+            val insertedId = animeDao.insert(
+              AnimeEntity(
+                title = title,
+                coverUri = firstFile.fileUri,
+                episodeCount = sortedFiles.size,
+                genre = detectedGenre,
+                releaseYear = detectedYear,
+                releaseDate = fallbackReleaseDate,
+                lastPlayedAt = 0L
+              )
+            )
+            updatedTitles[insertedId] = title.lowercase()
+            if (settings.autoEnrichMal) {
+              animeIdsToEnrich.add(insertedId to title)
+            }
+            insertedId
+          }
+
+          for (file in sortedFiles) {
+            val existingEp = existingEpisodesByUri[file.fileUri]
+            if (existingEp != null) {
+              val nextDuration = if (file.durationMs > 0L && existingEp.durationMs == 0L) file.durationMs else existingEp.durationMs
+              val nextSub = existingEp.subtitleUri ?: file.subtitleUri
+              if (existingEp.animeId != animeId ||
+                existingEp.number != file.parsedInfo.episodeNumber ||
+                existingEp.fileName != file.fileName ||
+                existingEp.folderPath != file.folderPath ||
+                existingEp.durationMs != nextDuration ||
+                existingEp.subtitleUri != nextSub
+              ) {
+                episodeDao.update(
+                  existingEp.copy(
+                    animeId = animeId,
+                    number = file.parsedInfo.episodeNumber,
+                    fileName = file.fileName,
+                    folderPath = file.folderPath,
+                    durationMs = nextDuration,
+                    subtitleUri = nextSub
+                  )
+                )
+              }
+            } else {
+              episodeDao.insert(
+                EpisodeEntity(
+                  animeId = animeId,
+                  number = file.parsedInfo.episodeNumber,
+                  fileUri = file.fileUri,
+                  fileName = file.fileName,
+                  folderPath = file.folderPath,
+                  durationMs = file.durationMs,
+                  lastPositionMs = 0L,
+                  isWatched = false,
+                  subtitleUri = file.subtitleUri,
+                  lastPlayedAt = 0L
+                )
               )
             }
           }
         }
-      }
-    }
 
-    // Best-effort auto-fill from MyAnimeList (Jikan v4) without failing offline scans
-    for ((animeId, queryTitle) in animeIdsToEnrich.take(8)) {
-      runCatching {
-        val candidate = searchMyAnimeListInternal(queryTitle).firstOrNull()
-        if (candidate != null) {
-          val current = animeDao.getById(animeId)
-          if (current != null && !current.isUserEdited) {
-            animeDao.update(
-              current.copy(
-                title = current.title, // preserve grouping key
-                customCoverUri = current.customCoverUri ?: candidate.coverUrl,
-                synopsis = current.synopsis.ifBlank { candidate.synopsis },
-                genre = if (current.genre == "Anime" && candidate.genre.isNotBlank()) candidate.genre else current.genre,
-                releaseDate = current.releaseDate.ifBlank { candidate.releaseDate },
-                releaseYear = current.releaseYear ?: candidate.releaseYear,
-                malId = candidate.malId,
-                malScore = candidate.score
-              )
-            )
+        val staleIds = missingEpisodes.map { it.id }
+        if (staleIds.isNotEmpty()) {
+          episodeDao.deleteByIds(staleIds)
+        }
+        animeDao.deleteEmptyAnime()
+
+        // Fast MKV chapter + ASS/SRT OP/ED detection strictly on unchecked episodes
+        if (settings.autoScanIntroOutro) {
+          val currentEpisodes = episodeDao.getAllSync()
+          for (ep in currentEpisodes) {
+            if (!ep.introOutroChecked) {
+              val detected = runCatching { introOutroDetector.detectFastMetadataOnly(ep) }.getOrNull()
+              if (detected != null && detected.hasAny) {
+                episodeDao.updateIntroOutro(
+                  episodeId = ep.id,
+                  introStartMs = detected.introStartMs,
+                  introEndMs = detected.introEndMs,
+                  outroStartMs = detected.outroStartMs,
+                  outroEndMs = detected.outroEndMs,
+                  source = detected.source
+                )
+              } else {
+                episodeDao.setIntroOutroChecked(ep.id, true)
+              }
+            }
           }
         }
-        delay(350L)
+
+        // Best-effort single-attempt auto-fill from MyAnimeList (Jikan v4)
+        for ((animeId, queryTitle) in animeIdsToEnrich.take(8)) {
+          runCatching {
+            val candidate = searchMyAnimeListInternal(queryTitle).firstOrNull()
+            val current = animeDao.getById(animeId)
+            if (current != null && !current.isUserEdited && candidate != null) {
+              animeDao.update(
+                current.copy(
+                  title = current.title,
+                  customCoverUri = current.customCoverUri ?: candidate.coverUrl,
+                  synopsis = current.synopsis.ifBlank { candidate.synopsis },
+                  genre = if (current.genre == "Anime" && candidate.genre.isNotBlank()) candidate.genre else current.genre,
+                  releaseDate = current.releaseDate.ifBlank { candidate.releaseDate },
+                  releaseYear = current.releaseYear ?: candidate.releaseYear,
+                  malId = candidate.malId,
+                  malScore = candidate.score,
+                  malLookupDone = true
+                )
+              )
+            } else {
+              animeDao.setMalLookupDone(animeId, true)
+            }
+            delay(350L)
+          }.onFailure {
+            animeDao.setMalLookupDone(animeId, true)
+          }
+        }
+
+        ScanSummary(
+          animeCount = groupedByTitleKey.size,
+          episodeCount = scannedFiles.size
+        )
+      } finally {
+        _isScanning.value = false
       }
     }
-
-    ScanSummary(
-      animeCount = groupedByTitle.size,
-      episodeCount = scannedFiles.size
-    )
   }
 
   suspend fun savePlaybackProgress(
@@ -371,6 +499,8 @@ class AnimeRepository @Inject constructor(
         outroEndMs = segment.outroEndMs,
         source = segment.source
       )
+    } else {
+      episodeDao.setIntroOutroChecked(episode.id, true)
     }
     segment
   }
@@ -397,6 +527,8 @@ class AnimeRepository @Inject constructor(
           source = seg.source
         )
         detectedCount++
+      } else {
+        episodeDao.setIntroOutroChecked(ep.id, true)
       }
     }
     detectedCount to episodes.size
@@ -534,7 +666,8 @@ class AnimeRepository @Inject constructor(
         releaseDate = candidate.releaseDate.ifBlank { current.releaseDate },
         releaseYear = candidate.releaseYear ?: current.releaseYear,
         malId = candidate.malId,
-        malScore = candidate.score
+        malScore = candidate.score,
+        malLookupDone = true
       )
     )
   }

@@ -265,22 +265,33 @@ fun PlayerScreen(
     wasPlayingBefore = isPlaying
   }
 
-  // Save progress on lifecycle pause and dispose
+  // Save progress on lifecycle pause, suppress video in background, and dispose
   DisposableEffect(lifecycleOwner, controller) {
     val observer = LifecycleEventObserver { _, event ->
-      if (event == Lifecycle.Event.ON_PAUSE) {
-        val inPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
-          activity?.isInPictureInPictureMode == true
-        if (!inPip && !latestState.backgroundAudioPlay) {
-          controller.pause()
+      val inPip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+        activity?.isInPictureInPictureMode == true
+      when (event) {
+        Lifecycle.Event.ON_START -> {
+          controller.onAppForegrounded()
         }
-        val delta = accumulatedWatchMs
-        accumulatedWatchMs = 0L
-        viewModel.saveProgress(
-          positionMs = latestPositionMs,
-          durationMs = latestDurationMs,
-          watchedDeltaMs = delta
-        )
+        Lifecycle.Event.ON_PAUSE -> {
+          if (!inPip && !latestState.backgroundAudioPlay) {
+            controller.pause()
+          }
+          val delta = accumulatedWatchMs
+          accumulatedWatchMs = 0L
+          viewModel.saveProgress(
+            positionMs = latestPositionMs,
+            durationMs = latestDurationMs,
+            watchedDeltaMs = delta
+          )
+        }
+        Lifecycle.Event.ON_STOP -> {
+          if (!inPip) {
+            controller.onAppBackgrounded(keepAudioPlaying = latestState.backgroundAudioPlay)
+          }
+        }
+        else -> Unit
       }
     }
     lifecycleOwner.lifecycle.addObserver(observer)
@@ -519,9 +530,9 @@ fun PlayerScreen(
 
   val aspectLabel = when (state.aspectRatioMode) {
     "fill" -> stringResource(R.string.settings_aspect_fill)
-    "zoom" -> stringResource(R.string.settings_aspect_zoom)
     "16_9" -> stringResource(R.string.settings_aspect_16_9)
     "4_3" -> stringResource(R.string.settings_aspect_4_3)
+    "21_9" -> stringResource(R.string.settings_aspect_21_9)
     else -> stringResource(R.string.settings_aspect_fit)
   }
 
@@ -891,6 +902,9 @@ fun PlayerScreen(
         onRetry = {
           controller.clearError()
           viewModel.retryPlayback()
+        },
+        onRetrySoftwareDecoder = {
+          viewModel.retryWithSoftwareDecoder()
         },
         onBack = exitPlayer
       )
@@ -1494,6 +1508,7 @@ fun PlayerScreen(
       abPointAMs = abPointAMs,
       abPointBMs = abPointBMs,
       subtitleDelayMs = state.subtitleDelayMs,
+      audioDelayMs = state.audioDelayMs,
       nightDimmerPercent = state.nightDimmerPercent,
       autoSkipIntro = state.autoSkipIntro,
       autoSkipOutro = state.autoSkipOutro,
@@ -1527,6 +1542,7 @@ fun PlayerScreen(
         abPointBMs = null
       },
       onChangeSubtitleDelay = viewModel::setSubtitleDelayMs,
+      onChangeAudioDelay = viewModel::setAudioDelayMs,
       onChangeNightDimmer = viewModel::setNightDimmerPercent,
       onToggleAutoSkipIntro = viewModel::setAutoSkipIntro,
       onToggleAutoSkipOutro = viewModel::setAutoSkipOutro,
@@ -1598,6 +1614,8 @@ fun PlayerScreen(
       resolution = mediaInfo.resolution.ifBlank { unknown },
       videoCodec = mediaInfo.videoCodec.ifBlank { unknown },
       audioCodec = mediaInfo.audioCodec.ifBlank { unknown },
+      bitrate = mediaInfo.bitrate.ifBlank { unknown },
+      decoderType = mediaInfo.decoderType.ifBlank { unknown },
       durationMs = totalDurationMs,
       onDismiss = { showMediaInfoDialog = false }
     )
@@ -1625,6 +1643,7 @@ fun PlayerScreen(
 @Composable
 private fun PlayerErrorOverlay(
   onRetry: () -> Unit,
+  onRetrySoftwareDecoder: () -> Unit,
   onBack: () -> Unit
 ) {
   Box(
@@ -1657,6 +1676,20 @@ private fun PlayerErrorOverlay(
         color = SecondaryGray,
         textAlign = TextAlign.Center
       )
+      Button(
+        onClick = onRetrySoftwareDecoder,
+        shape = AnimePlayRoleShapes.Button,
+        colors = ButtonDefaults.buttonColors(
+          containerColor = VlcOrange,
+          contentColor = OnPrimaryBlack
+        ),
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(48.dp)
+          .testTag("player_retry_software_button")
+      ) {
+        Text(text = stringResource(R.string.player_retry_software_decoder))
+      }
       Row(
         horizontalArrangement = Arrangement.spacedBy(12.dp)
       ) {
@@ -1671,16 +1704,13 @@ private fun PlayerErrorOverlay(
             color = TextPrimary
           )
         }
-        Button(
+        OutlinedButton(
           onClick = onRetry,
           shape = AnimePlayRoleShapes.Button,
-          colors = ButtonDefaults.buttonColors(
-            containerColor = TextPrimary,
-            contentColor = OnPrimaryBlack
-          ),
+          border = BorderStroke(1.dp, ObsidianBorder),
           modifier = Modifier.height(48.dp)
         ) {
-          Text(text = stringResource(R.string.action_retry))
+          Text(text = stringResource(R.string.action_retry), color = TextPrimary)
         }
       }
     }

@@ -155,9 +155,9 @@ fun VlcVideoSettingsSection(
       options = listOf(
         "fit" to stringResource(R.string.settings_aspect_fit),
         "fill" to stringResource(R.string.settings_aspect_fill),
-        "zoom" to stringResource(R.string.settings_aspect_zoom),
         "16_9" to stringResource(R.string.settings_aspect_16_9),
-        "4_3" to stringResource(R.string.settings_aspect_4_3)
+        "4_3" to stringResource(R.string.settings_aspect_4_3),
+        "21_9" to stringResource(R.string.settings_aspect_21_9)
       ),
       selectedValue = settings.defaultAspectRatio,
       onSelect = viewModel::setDefaultAspectRatio
@@ -363,7 +363,7 @@ fun VlcSubtitleSettingsSection(
       )
       Slider(
         value = settings.subtitleDelayMs.toFloat(),
-        onValueChange = { viewModel.setSubtitleDelayMs((it / 100f).roundToInt() * 100) },
+        onValueChange = { viewModel.setSubtitleDelayMs((it / 50f).roundToInt() * 50) },
         valueRange = -5000f..5000f,
         colors = SliderDefaults.colors(
           thumbColor = VlcOrange,

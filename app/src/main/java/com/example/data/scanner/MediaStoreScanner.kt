@@ -127,7 +127,8 @@ class MediaStoreScanner @Inject constructor(
           )
 
           val folderKey = normalizeFolderKey(relativePath, rawDataPath)
-          val parentFolderName = extractParentFolderName(relativePath, rawDataPath)
+          val folderChain = extractFolderChain(relativePath, rawDataPath)
+          val parentFolderName = folderChain.lastOrNull()
 
           var durationMs = cursor.getLong(durationCol).coerceAtLeast(0L)
           if (durationMs == 0L) {
@@ -142,7 +143,12 @@ class MediaStoreScanner @Inject constructor(
             rawDataPath = rawDataPath
           )
 
-          val parsed = AnimeTitleParser.parse(displayName, parentFolderName)
+          val parsed = AnimeTitleParser.parseWithFolderContext(
+            fileName = displayName,
+            folderChain = folderChain,
+            configuredRootPaths = allAllowedFolders,
+            isTreeScan = false
+          )
           val dedupKey = "$folderKey/${displayName.lowercase()}"
           seenKeys.add(dedupKey)
 
@@ -168,7 +174,8 @@ class MediaStoreScanner @Inject constructor(
         scanDocumentTreeRecursive(
           treeUri = treeUri,
           parentDocId = DocumentsContract.getTreeDocumentId(treeUri),
-          parentFolderName = extractTreeFolderName(treeUriString),
+          rootFolderName = extractTreeFolderName(treeUriString),
+          relativeFolderChain = emptyList(),
           seenKeys = seenKeys,
           out = results
         )
@@ -181,7 +188,8 @@ class MediaStoreScanner @Inject constructor(
   private fun scanDocumentTreeRecursive(
     treeUri: Uri,
     parentDocId: String,
-    parentFolderName: String?,
+    rootFolderName: String?,
+    relativeFolderChain: List<String>,
     seenKeys: MutableSet<String>,
     out: MutableList<ScannedVideoFile>
   ) {
@@ -220,6 +228,7 @@ class MediaStoreScanner @Inject constructor(
     }
 
     val folderKey = buildVolumeAwareFolderKey(parentDocId)
+    val effectiveParentName = relativeFolderChain.lastOrNull() ?: rootFolderName
     for ((name, docUri) in videoEntries) {
       val dedupKey = "$folderKey/${name.lowercase()}"
       if (dedupKey in seenKeys) continue
@@ -230,14 +239,19 @@ class MediaStoreScanner @Inject constructor(
         ?: subtitleFiles.firstOrNull { it.first.startsWith("$baseLower.") }?.second
 
       val durationMs = extractDurationFallback(Uri.parse(docUri))
-      val parsed = AnimeTitleParser.parse(name, parentFolderName)
+      val parsed = AnimeTitleParser.parseWithFolderContext(
+        fileName = name,
+        folderChain = relativeFolderChain,
+        configuredRootPaths = emptySet(),
+        isTreeScan = true
+      )
 
       out.add(
         ScannedVideoFile(
           fileUri = docUri,
           fileName = name,
           folderPath = folderKey,
-          parentFolderName = parentFolderName,
+          parentFolderName = effectiveParentName,
           durationMs = durationMs,
           subtitleUri = matchedSub,
           parsedInfo = parsed
@@ -249,7 +263,8 @@ class MediaStoreScanner @Inject constructor(
       scanDocumentTreeRecursive(
         treeUri = treeUri,
         parentDocId = subDocId,
-        parentFolderName = subName,
+        rootFolderName = rootFolderName,
+        relativeFolderChain = relativeFolderChain + subName,
         seenKeys = seenKeys,
         out = out
       )
@@ -380,15 +395,18 @@ class MediaStoreScanner @Inject constructor(
     return ""
   }
 
-  private fun extractParentFolderName(relativePath: String?, dataPath: String?): String? {
+  private fun extractFolderChain(relativePath: String?, dataPath: String?): List<String> {
     if (!relativePath.isNullOrBlank()) {
-      val segments = relativePath.trim('/').split('/').filter { it.isNotBlank() }
-      return segments.lastOrNull()
+      return relativePath.trim('/').split('/').filter { it.isNotBlank() }
     }
     if (!dataPath.isNullOrBlank()) {
-      return File(dataPath).parentFile?.name
+      val parent = File(dataPath).parent?.replace('\\', '/') ?: return emptyList()
+      val stripped = parent
+        .replace(Regex("""^/storage/emulated/\d+/?"""), "")
+        .replace(Regex("""^/storage/[^/]+/?"""), "")
+      return stripped.trim('/').split('/').filter { it.isNotBlank() }
     }
-    return null
+    return emptyList()
   }
 
   private fun extractDurationFallback(uri: Uri): Long {

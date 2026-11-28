@@ -50,6 +50,7 @@ data class PlayerUiState(
   val subtitleDisplayName: String? = null,
   val subtitlesEnabled: Boolean = true,
   val subtitleDelayMs: Int = 0,
+  val audioDelayMs: Int = 0,
   val playbackSpeed: Float = 1.0f,
   val autoPlayNextEpisode: Boolean = true,
   val watchedThresholdPercent: Int = 90,
@@ -171,6 +172,7 @@ class PlayerViewModel @Inject constructor(
           subtitleDisplayName = subName,
           subtitlesEnabled = settings.autoEnableSubtitles,
           subtitleDelayMs = settings.subtitleDelayMs,
+          audioDelayMs = settings.audioDelayMs,
           playbackSpeed = settings.defaultPlaybackSpeed,
           autoPlayNextEpisode = settings.autoPlayNextEpisode,
           watchedThresholdPercent = settings.watchedThresholdPercent,
@@ -220,6 +222,7 @@ class PlayerViewModel @Inject constructor(
         subtitlesEnabled = settings.autoEnableSubtitles,
         externalSubtitleUri = resolvedSub,
         subtitleDelayMs = settings.subtitleDelayMs,
+        audioDelayMs = settings.audioDelayMs,
         equalizerPreset = settings.audioEqualizerPreset,
         audioBoostPercent = settings.audioBoostPercent,
         aspectRatioMode = settings.defaultAspectRatio
@@ -231,6 +234,14 @@ class PlayerViewModel @Inject constructor(
     val ep = _uiState.value.currentEpisode ?: return
     val pos = controller.positionMs.value.coerceAtLeast(0L)
     loadEpisode(ep.id, explicitStartPosMs = pos)
+  }
+
+  fun retryWithSoftwareDecoder() {
+    if (_uiState.value.currentEpisode == null) return
+    val pos = controller.positionMs.value.coerceAtLeast(0L)
+    _uiState.update { it.copy(hardwareAccelerationMode = "software", errorMessage = null) }
+    controller.clearError()
+    controller.retryWithSoftwareDecoder(pos)
   }
 
   fun saveProgress(positionMs: Long, durationMs: Long, watchedDeltaMs: Long = 0L) {
@@ -267,7 +278,7 @@ class PlayerViewModel @Inject constructor(
   }
 
   fun cycleAspectRatio(): String {
-    val order = listOf("fit", "fill", "zoom", "16_9", "4_3")
+    val order = listOf("fit", "fill", "16_9", "4_3", "21_9")
     val current = _uiState.value.aspectRatioMode
     val next = order[(order.indexOf(current) + 1) % order.size]
     _uiState.update { it.copy(aspectRatioMode = next) }
@@ -320,6 +331,15 @@ class PlayerViewModel @Inject constructor(
     controller.setSubtitleDelayMs(clamped)
     viewModelScope.launch {
       settingsDataStore.setSubtitleDelayMs(clamped)
+    }
+  }
+
+  fun setAudioDelayMs(delayMs: Int) {
+    val clamped = delayMs.coerceIn(-5000, 5000)
+    _uiState.update { it.copy(audioDelayMs = clamped) }
+    controller.setAudioDelayMs(clamped)
+    viewModelScope.launch {
+      settingsDataStore.setAudioDelayMs(clamped)
     }
   }
 
@@ -411,17 +431,41 @@ class PlayerViewModel @Inject constructor(
     }
   }
 
-  suspend fun captureFrameToPictures(positionMs: Long): Boolean = withContext(Dispatchers.IO) {
-    val ep = _uiState.value.currentEpisode ?: return@withContext false
-    val retriever = MediaMetadataRetriever()
-    val bitmap = runCatching {
-      retriever.setDataSource(context, Uri.parse(ep.fileUri))
-      retriever.getFrameAtTime(positionMs.coerceAtLeast(0L) * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-    }.getOrNull()
-    runCatching { retriever.release() }
-    if (bitmap == null) return@withContext false
+  suspend fun captureFrameToPictures(positionMs: Long): Boolean {
+    val ep = _uiState.value.currentEpisode ?: return false
+    val liveBitmap = withContext(Dispatchers.Main) {
+      controller.captureCurrentFrame()
+    }
+    val bitmap = liveBitmap ?: withContext(Dispatchers.IO) {
+      val retriever = MediaMetadataRetriever()
+      var pfd: android.os.ParcelFileDescriptor? = null
+      try {
+        val uri = Uri.parse(ep.fileUri)
+        if (uri.scheme == "content") {
+          pfd = contentResolver.openFileDescriptor(uri, "r")
+          if (pfd != null) {
+            retriever.setDataSource(pfd.fileDescriptor)
+          } else {
+            retriever.setDataSource(context, uri)
+          }
+        } else {
+          retriever.setDataSource(context, uri)
+        }
+        retriever.getFrameAtTime(
+          positionMs.coerceAtLeast(0L) * 1000L,
+          MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+        )
+      } catch (_: Throwable) {
+        null
+      } finally {
+        runCatching { retriever.release() }
+        runCatching { pfd?.close() }
+      }
+    }
+    if (bitmap == null) return false
 
-    val fileName = "AnimePlay_Ep${ep.number}_${System.currentTimeMillis()}.png"
+    return withContext(Dispatchers.IO) {
+      val fileName = "AnimePlay_Ep${ep.number}_${System.currentTimeMillis()}.png"
     return@withContext runCatching {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         val values = ContentValues().apply {
@@ -449,8 +493,9 @@ class PlayerViewModel @Inject constructor(
         }
         true
       }
-    }.getOrDefault(false).also {
-      bitmap.recycle()
+      }.getOrDefault(false).also {
+        bitmap.recycle()
+      }
     }
   }
 

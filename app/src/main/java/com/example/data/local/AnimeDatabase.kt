@@ -25,7 +25,7 @@ import com.example.data.local.entity.WatchActivityEntity
     PlaylistEntity::class,
     PlaylistAnimeCrossRef::class
   ],
-  version = 4,
+  version = 5,
   exportSchema = false
 )
 abstract class AnimeDatabase : RoomDatabase() {
@@ -109,6 +109,13 @@ abstract class AnimeDatabase : RoomDatabase() {
         )
         db.execSQL("CREATE INDEX IF NOT EXISTS index_playlist_anime_playlistId ON playlist_anime(playlistId)")
         db.execSQL("CREATE INDEX IF NOT EXISTS index_playlist_anime_animeId ON playlist_anime(animeId)")
+      }
+    }
+
+    val MIGRATION_4_5 = object : Migration(4, 5) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE episodes ADD COLUMN introOutroChecked INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE anime ADD COLUMN malLookupDone INTEGER NOT NULL DEFAULT 0")
       }
     }
   }

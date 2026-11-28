@@ -202,15 +202,15 @@
     <string name="settings_scan_now">Pindai sekarang</string>
     <string name="settings_folder_empty">Belum ada folder terdaftar. Tambahkan minimal satu folder agar pustaka dapat dipindai.</string>
 
-    <string name="settings_video_vlc_section">Video dan akselerasi</string>
-    <string name="settings_hw_accel">Akselerasi perangkat keras</string>
+    <string name="settings_video_vlc_section">Video dan dekoder</string>
+    <string name="settings_hw_accel">Dekoder video</string>
     <string name="settings_hw_auto">Otomatis</string>
-    <string name="settings_hw_hardware">Perangkat keras</string>
-    <string name="settings_hw_software">Perangkat lunak</string>
+    <string name="settings_hw_hardware">Hardware</string>
+    <string name="settings_hw_software">Software</string>
     <string name="settings_aspect_ratio">Rasio aspek bawaan</string>
     <string name="settings_aspect_fit">Sesuai layar</string>
     <string name="settings_aspect_fill">Penuh</string>
-    <string name="settings_aspect_zoom">Perbesar</string>
+    <string name="settings_aspect_21_9">Rasio 21:9</string>
     <string name="settings_aspect_16_9">Rasio 16:9</string>
     <string name="settings_aspect_4_3">Rasio 4:3</string>
     <string name="settings_orientation">Orientasi layar pemutar</string>
@@ -333,7 +333,8 @@
     <string name="player_volume_label">Volume %1$d%%</string>
     <string name="player_loading">Memuat video…</string>
     <string name="player_error_title">Video tidak dapat diputar</string>
-    <string name="player_error_description">File video mungkin rusak, formatnya tidak didukung, atau sudah dipindahkan. Periksa lokasi file di foldermu lalu coba lagi.</string>
+    <string name="player_error_description">File video mungkin rusak, formatnya tidak didukung, atau dekoder gagal memuatnya. Coba ulangi atau gunakan dekoder software.</string>
+    <string name="player_retry_software_decoder">Coba dekoder software</string>
     <string name="player_back_to_detail">Kembali ke detail</string>
     <string name="player_lock_screen">Kunci layar</string>
     <string name="player_unlock_screen">Buka kunci layar</string>
@@ -404,7 +405,10 @@
     <string name="player_repeat_one">Ulang 1 episode</string>
     <string name="player_repeat_all">Ulang semua</string>
     <string name="player_sub_delay_title">Jeda subtitle: %1$s ms</string>
-    <string name="player_sub_delay_reset">Reset jeda</string>
+    <string name="player_sub_delay_reset">Reset</string>
+    <string name="player_audio_delay_title">Jeda audio: %1$s ms</string>
+    <string name="player_delay_step_minus">-50 ms</string>
+    <string name="player_delay_step_plus">+50 ms</string>
     <string name="player_night_dimmer_title">Peredup layar malam: %1$d%%</string>
     <string name="player_background_audio_toggle">Putar audio di latar belakang</string>
     <string name="player_jump_to_time">Lompat ke waktu</string>
@@ -418,6 +422,11 @@
     <string name="player_media_resolution">Resolusi video</string>
     <string name="player_media_video_codec">Codec video</string>
     <string name="player_media_audio_codec">Codec dan saluran audio</string>
+    <string name="player_media_bitrate">Bitrate</string>
+    <string name="player_media_decoder">Dekoder video</string>
+    <string name="player_decoder_auto_label">Otomatis (Hardware)</string>
+    <string name="player_decoder_hardware_label">Hardware</string>
+    <string name="player_decoder_software_label">Software</string>
     <string name="player_media_duration">Durasi total</string>
     <string name="player_media_filename">Nama file</string>
     <string name="player_media_unknown">Tidak diketahui</string>

@@ -87,7 +87,8 @@ interface EpisodeDao {
         introEndMs = :introEndMs,
         outroStartMs = :outroStartMs,
         outroEndMs = :outroEndMs,
-        introOutroSource = :source
+        introOutroSource = :source,
+        introOutroChecked = 1
     WHERE id = :episodeId
     """
   )
@@ -107,7 +108,8 @@ interface EpisodeDao {
         introEndMs = :introEndMs,
         outroStartMs = :outroStartMs,
         outroEndMs = :outroEndMs,
-        introOutroSource = :source
+        introOutroSource = :source,
+        introOutroChecked = 1
     WHERE animeId = :animeId
     """
   )
@@ -118,6 +120,27 @@ interface EpisodeDao {
     outroStartMs: Long,
     outroEndMs: Long,
     source: String
+  )
+
+  @Query("UPDATE episodes SET introOutroChecked = :checked WHERE id = :episodeId")
+  suspend fun setIntroOutroChecked(episodeId: Long, checked: Boolean)
+
+  @Query(
+    """
+    UPDATE episodes
+    SET animeId = :animeId,
+        number = :number,
+        fileName = :fileName,
+        folderPath = :folderPath
+    WHERE id = :episodeId
+    """
+  )
+  suspend fun updateEpisodeIdentity(
+    episodeId: Long,
+    animeId: Long,
+    number: Int,
+    fileName: String,
+    folderPath: String
   )
 
   @Query("DELETE FROM episodes WHERE id IN (:ids)")

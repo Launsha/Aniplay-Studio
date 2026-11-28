@@ -388,6 +388,8 @@ fun MediaInfoDialog(
   resolution: String,
   videoCodec: String,
   audioCodec: String,
+  bitrate: String,
+  decoderType: String,
   durationMs: Long,
   onDismiss: () -> Unit
 ) {
@@ -403,6 +405,8 @@ fun MediaInfoDialog(
         MediaInfoRow(stringResource(R.string.player_media_resolution), resolution)
         MediaInfoRow(stringResource(R.string.player_media_video_codec), videoCodec)
         MediaInfoRow(stringResource(R.string.player_media_audio_codec), audioCodec)
+        MediaInfoRow(stringResource(R.string.player_media_bitrate), bitrate)
+        MediaInfoRow(stringResource(R.string.player_media_decoder), decoderType)
         MediaInfoRow(
           stringResource(R.string.player_media_duration),
           TimeFormatters.formatDuration(durationMs)

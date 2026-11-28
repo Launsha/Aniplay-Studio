@@ -231,6 +231,7 @@ fun VlcToolsDialog(
   abPointAMs: Long?,
   abPointBMs: Long?,
   subtitleDelayMs: Int,
+  audioDelayMs: Int,
   nightDimmerPercent: Int,
   autoSkipIntro: Boolean,
   autoSkipOutro: Boolean,
@@ -245,6 +246,7 @@ fun VlcToolsDialog(
   onSetAbPointB: () -> Unit,
   onClearAbRepeat: () -> Unit,
   onChangeSubtitleDelay: (Int) -> Unit,
+  onChangeAudioDelay: (Int) -> Unit,
   onChangeNightDimmer: (Int) -> Unit,
   onToggleAutoSkipIntro: (Boolean) -> Unit,
   onToggleAutoSkipOutro: (Boolean) -> Unit,
@@ -443,32 +445,70 @@ fun VlcToolsDialog(
 
         HorizontalDivider(color = ObsidianDivider)
 
-        val delayPrefix = if (subtitleDelayMs > 0) "+" else ""
+        val subDelayPrefix = if (subtitleDelayMs > 0) "+" else ""
         Text(
-          text = stringResource(R.string.player_sub_delay_title, "$delayPrefix$subtitleDelayMs"),
+          text = stringResource(R.string.player_sub_delay_title, "$subDelayPrefix$subtitleDelayMs"),
           style = MaterialTheme.typography.labelSmall,
           color = SecondaryGray
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-          listOf(-500, -100, 0, 100, 500).forEach { delta ->
-            val selected = delta == 0 && subtitleDelayMs == 0
-            FilterChip(
-              selected = selected,
-              onClick = {
-                val next = if (delta == 0) 0 else subtitleDelayMs + delta
-                onChangeSubtitleDelay(next)
-              },
-              shape = AnimePlayRoleShapes.Chip,
-              border = FilterChipDefaults.filterChipBorder(true, selected, borderColor = ObsidianBorder, selectedBorderColor = TextPrimary),
-              label = {
-                Text(
-                  text = if (delta == 0) "0 ms" else if (delta > 0) "+${delta}ms" else "${delta}ms",
-                  style = MaterialTheme.typography.labelSmall
-                )
-              },
-              colors = chipColors
-            )
-          }
+          FilterChip(
+            selected = false,
+            onClick = { onChangeSubtitleDelay(subtitleDelayMs - 50) },
+            shape = AnimePlayRoleShapes.Chip,
+            border = FilterChipDefaults.filterChipBorder(true, false, borderColor = ObsidianBorder, selectedBorderColor = TextPrimary),
+            label = { Text(stringResource(R.string.player_delay_step_minus), style = MaterialTheme.typography.labelSmall) },
+            colors = chipColors
+          )
+          FilterChip(
+            selected = false,
+            onClick = { onChangeSubtitleDelay(subtitleDelayMs + 50) },
+            shape = AnimePlayRoleShapes.Chip,
+            border = FilterChipDefaults.filterChipBorder(true, false, borderColor = ObsidianBorder, selectedBorderColor = TextPrimary),
+            label = { Text(stringResource(R.string.player_delay_step_plus), style = MaterialTheme.typography.labelSmall) },
+            colors = chipColors
+          )
+          FilterChip(
+            selected = subtitleDelayMs == 0,
+            onClick = { onChangeSubtitleDelay(0) },
+            shape = AnimePlayRoleShapes.Chip,
+            border = FilterChipDefaults.filterChipBorder(true, subtitleDelayMs == 0, borderColor = ObsidianBorder, selectedBorderColor = TextPrimary),
+            label = { Text(stringResource(R.string.player_sub_delay_reset), style = MaterialTheme.typography.labelSmall) },
+            colors = chipColors
+          )
+        }
+
+        val audioDelayPrefix = if (audioDelayMs > 0) "+" else ""
+        Text(
+          text = stringResource(R.string.player_audio_delay_title, "$audioDelayPrefix$audioDelayMs"),
+          style = MaterialTheme.typography.labelSmall,
+          color = SecondaryGray
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+          FilterChip(
+            selected = false,
+            onClick = { onChangeAudioDelay(audioDelayMs - 50) },
+            shape = AnimePlayRoleShapes.Chip,
+            border = FilterChipDefaults.filterChipBorder(true, false, borderColor = ObsidianBorder, selectedBorderColor = TextPrimary),
+            label = { Text(stringResource(R.string.player_delay_step_minus), style = MaterialTheme.typography.labelSmall) },
+            colors = chipColors
+          )
+          FilterChip(
+            selected = false,
+            onClick = { onChangeAudioDelay(audioDelayMs + 50) },
+            shape = AnimePlayRoleShapes.Chip,
+            border = FilterChipDefaults.filterChipBorder(true, false, borderColor = ObsidianBorder, selectedBorderColor = TextPrimary),
+            label = { Text(stringResource(R.string.player_delay_step_plus), style = MaterialTheme.typography.labelSmall) },
+            colors = chipColors
+          )
+          FilterChip(
+            selected = audioDelayMs == 0,
+            onClick = { onChangeAudioDelay(0) },
+            shape = AnimePlayRoleShapes.Chip,
+            border = FilterChipDefaults.filterChipBorder(true, audioDelayMs == 0, borderColor = ObsidianBorder, selectedBorderColor = TextPrimary),
+            label = { Text(stringResource(R.string.player_sub_delay_reset), style = MaterialTheme.typography.labelSmall) },
+            colors = chipColors
+          )
         }
 
         Text(

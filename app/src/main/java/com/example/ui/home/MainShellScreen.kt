@@ -113,7 +113,6 @@ fun MainShellScreen(
       },
       onComplete = {
         viewModel.completeOnboarding()
-        viewModel.scanIfNeeded()
       }
     )
     return

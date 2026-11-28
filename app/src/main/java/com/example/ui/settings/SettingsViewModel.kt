@@ -44,7 +44,6 @@ class SettingsViewModel @Inject constructor(
   private val repository: AnimeRepository
 ) : ViewModel() {
 
-  private val isScanning = MutableStateFlow(false)
   private val statusMessage = MutableStateFlow<String?>(null)
   private val availableVolumes = MutableStateFlow(MediaStoreScanner.detectAvailableStorageVolumes(context))
 
@@ -55,7 +54,7 @@ class SettingsViewModel @Inject constructor(
   val uiState: StateFlow<SettingsUiState> = combine(
     settingsDataStore.settingsFlow,
     availableVolumes,
-    isScanning,
+    repository.isScanning,
     statusMessage
   ) { settings, volumes, scanning, message ->
     val folderItems = buildList {
@@ -101,7 +100,6 @@ class SettingsViewModel @Inject constructor(
     viewModelScope.launch {
       val rel = MediaStoreScanner.extractRelativePathFromTreeUri(uriString)
       settingsDataStore.addScanFolder(relativePath = rel ?: "", treeUri = uriString)
-      scanNow()
     }
   }
 
@@ -118,20 +116,17 @@ class SettingsViewModel @Inject constructor(
           }
         }
       }
-      scanNow()
     }
   }
 
   fun scanNow() {
-    if (isScanning.value) return
+    if (repository.isScanning.value) return
     viewModelScope.launch {
-      isScanning.value = true
       runCatching {
         repository.scanConfiguredFolders()
       }.onFailure { err ->
         statusMessage.value = err.localizedMessage
       }
-      isScanning.value = false
     }
   }
 
