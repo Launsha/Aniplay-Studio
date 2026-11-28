@@ -7,6 +7,7 @@ import com.example.data.local.AnimeDatabase
 import com.example.data.local.dao.AnimeDao
 import com.example.data.local.dao.BookmarkDao
 import com.example.data.local.dao.EpisodeDao
+import com.example.data.local.dao.MalSyncQueueDao
 import com.example.data.local.dao.PlaylistDao
 import com.example.data.local.dao.WatchActivityDao
 import dagger.Module
@@ -32,7 +33,8 @@ object DatabaseModule {
         AnimeDatabase.MIGRATION_1_2,
         AnimeDatabase.MIGRATION_2_3,
         AnimeDatabase.MIGRATION_3_4,
-        AnimeDatabase.MIGRATION_4_5
+        AnimeDatabase.MIGRATION_4_5,
+        AnimeDatabase.MIGRATION_5_6
       )
       .build()
   }
@@ -51,6 +53,9 @@ object DatabaseModule {
 
   @Provides
   fun providePlaylistDao(database: AnimeDatabase): PlaylistDao = database.playlistDao()
+
+  @Provides
+  fun provideMalSyncQueueDao(database: AnimeDatabase): MalSyncQueueDao = database.malSyncQueueDao()
 
   @Provides
   fun provideContentResolver(@ApplicationContext context: Context): ContentResolver =

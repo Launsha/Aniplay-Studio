@@ -73,15 +73,9 @@ import com.example.R
 import com.example.data.local.entity.AnimeWithStats
 import com.example.ui.components.VideoThumbnail
 import com.example.ui.theme.AnimePlayRoleShapes
-import com.example.ui.theme.ObsidianBackground
-import com.example.ui.theme.ObsidianBorder
-import com.example.ui.theme.ObsidianDivider
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.ObsidianSurfaceElevated
-import com.example.ui.theme.OnPrimaryBlack
+import com.example.ui.theme.LocalAnimePlayPalette
 import com.example.ui.theme.SecondaryGray
 import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.VlcOrange
 import com.example.util.scaleOnPress
 import java.util.Locale
 
@@ -103,6 +97,7 @@ fun PustakaTab(
   onRefresh: () -> Unit,
   onOpenSettings: () -> Unit
 ) {
+  val palette = LocalAnimePlayPalette.current
   var showSortMenu by remember { mutableStateOf(false) }
   var showCreatePlaylistDialog by remember { mutableStateOf(false) }
 
@@ -116,15 +111,15 @@ fun PustakaTab(
   val columns = if (state.isListViewMode) {
     GridCells.Fixed(1)
   } else {
-    GridCells.Adaptive(minSize = 152.dp)
+    GridCells.Fixed(state.posterGridColumns.coerceIn(2, 3))
   }
 
   val neutralChipColors = FilterChipDefaults.filterChipColors(
-    selectedContainerColor = TextPrimary,
-    selectedLabelColor = OnPrimaryBlack,
-    selectedLeadingIconColor = OnPrimaryBlack,
-    selectedTrailingIconColor = OnPrimaryBlack,
-    containerColor = ObsidianSurfaceElevated,
+    selectedContainerColor = palette.accent,
+    selectedLabelColor = palette.onAccent,
+    selectedLeadingIconColor = palette.onAccent,
+    selectedTrailingIconColor = palette.onAccent,
+    containerColor = palette.surfaceElevated,
     labelColor = SecondaryGray,
     iconColor = SecondaryGray
   )
@@ -143,7 +138,7 @@ fun PustakaTab(
     Column(
       modifier = Modifier
         .fillMaxWidth()
-        .background(ObsidianBackground)
+        .background(palette.background)
         .padding(horizontal = 16.dp, vertical = 10.dp),
       verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -182,11 +177,11 @@ fun PustakaTab(
           singleLine = true,
           shape = AnimePlayRoleShapes.Input,
           colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = TextPrimary,
-            unfocusedBorderColor = ObsidianBorder,
-            focusedContainerColor = ObsidianSurface,
-            unfocusedContainerColor = ObsidianSurface,
-            cursorColor = TextPrimary
+            focusedBorderColor = palette.accent,
+            unfocusedBorderColor = palette.border,
+            focusedContainerColor = palette.surface,
+            unfocusedContainerColor = palette.surface,
+            cursorColor = palette.accent
           ),
           modifier = Modifier
             .weight(1f)
@@ -199,7 +194,7 @@ fun PustakaTab(
             modifier = Modifier
               .size(48.dp)
               .clip(AnimePlayRoleShapes.Button)
-              .background(ObsidianSurface)
+              .background(palette.surface)
           ) {
             Icon(
               imageVector = Icons.AutoMirrored.Rounded.Sort,
@@ -210,7 +205,7 @@ fun PustakaTab(
           DropdownMenu(
             expanded = showSortMenu,
             onDismissRequest = { showSortMenu = false },
-            containerColor = ObsidianSurface
+            containerColor = palette.surface
           ) {
             val options = listOf(
               LibrarySortOption.RECENT to R.string.library_sort_recent,
@@ -240,7 +235,7 @@ fun PustakaTab(
           modifier = Modifier
             .size(48.dp)
             .clip(AnimePlayRoleShapes.Button)
-            .background(ObsidianSurface)
+            .background(palette.surface)
         ) {
           Icon(
             imageVector = if (state.isListViewMode) Icons.Rounded.GridView else Icons.AutoMirrored.Rounded.ViewList,
@@ -379,7 +374,7 @@ fun PustakaTab(
       }
     }
 
-    HorizontalDivider(color = ObsidianDivider)
+    HorizontalDivider(color = palette.divider)
 
     LazyVerticalGrid(
       columns = columns,
@@ -436,10 +431,11 @@ private fun CreatePlaylistDialog(
   onCreate: (String) -> Unit,
   onDismiss: () -> Unit
 ) {
+  val palette = LocalAnimePlayPalette.current
   var name by remember { mutableStateOf("") }
   AlertDialog(
     onDismissRequest = onDismiss,
-    containerColor = ObsidianSurface,
+    containerColor = palette.surface,
     shape = AnimePlayRoleShapes.Dialog,
     title = {
       Text(
@@ -467,8 +463,8 @@ private fun CreatePlaylistDialog(
         enabled = name.isNotBlank(),
         shape = AnimePlayRoleShapes.Button,
         colors = ButtonDefaults.buttonColors(
-          containerColor = TextPrimary,
-          contentColor = OnPrimaryBlack
+          containerColor = palette.accent,
+          contentColor = palette.onAccent
         )
       ) {
         Text(stringResource(R.string.action_save))
@@ -488,6 +484,7 @@ private fun AnimeGridCard(
   onClick: () -> Unit,
   onToggleFavorite: () -> Unit
 ) {
+  val palette = LocalAnimePlayPalette.current
   val interaction = remember { MutableInteractionSource() }
   val watchedFraction = if (item.anime.episodeCount > 0) {
     (item.watchedCount.toFloat() / item.anime.episodeCount.toFloat()).coerceIn(0f, 1f)
@@ -539,7 +536,7 @@ private fun AnimeGridCard(
           contentDescription = stringResource(
             if (item.anime.isFavorite) R.string.detail_favorite_remove else R.string.detail_favorite_add
           ),
-          tint = if (item.anime.isFavorite) VlcOrange else TextPrimary
+          tint = if (item.anime.isFavorite) palette.accent else TextPrimary
         )
       }
 
@@ -570,8 +567,8 @@ private fun AnimeGridCard(
       if (watchedFraction > 0f) {
         LinearProgressIndicator(
           progress = { watchedFraction },
-          color = VlcOrange,
-          trackColor = ObsidianSurfaceElevated,
+          color = palette.accent,
+          trackColor = palette.surfaceElevated,
           modifier = Modifier
             .align(Alignment.BottomCenter)
             .fillMaxWidth()
@@ -664,7 +661,7 @@ private fun AnimeListRowCard(
         contentDescription = stringResource(
           if (item.anime.isFavorite) R.string.detail_favorite_remove else R.string.detail_favorite_add
         ),
-        tint = if (item.anime.isFavorite) VlcOrange else SecondaryGray
+        tint = if (item.anime.isFavorite) LocalAnimePlayPalette.current.accent else SecondaryGray
       )
     }
   }
@@ -727,13 +724,14 @@ fun EmptyLibraryState(
 
       Spacer(modifier = Modifier.height(20.dp))
 
+      val palette = LocalAnimePlayPalette.current
       Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (!isFiltered) {
           OutlinedButton(
             onClick = onOpenSettings,
             interactionSource = settingsInteraction,
             shape = AnimePlayRoleShapes.Button,
-            border = BorderStroke(1.dp, ObsidianBorder),
+            border = BorderStroke(1.dp, palette.border),
             modifier = Modifier
               .height(48.dp)
               .scaleOnPress(settingsInteraction)
@@ -749,8 +747,8 @@ fun EmptyLibraryState(
           onClick = if (isFiltered) onClearSearch else onRefresh,
           interactionSource = buttonInteraction,
           colors = ButtonDefaults.buttonColors(
-            containerColor = TextPrimary,
-            contentColor = OnPrimaryBlack
+            containerColor = palette.accent,
+            contentColor = palette.onAccent
           ),
           shape = AnimePlayRoleShapes.Button,
           modifier = Modifier

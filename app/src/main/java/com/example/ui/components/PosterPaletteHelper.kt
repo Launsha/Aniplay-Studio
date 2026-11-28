@@ -17,14 +17,14 @@ import coil.imageLoader
 import coil.request.ImageRequest
 import coil.request.SuccessResult
 import coil.request.videoFramePercent
-import com.example.ui.theme.ObsidianSurface
+import com.example.ui.theme.LocalAnimePlayPalette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
 fun rememberClampedDominantColor(
   imageUri: String?,
-  fallbackColor: Color = ObsidianSurface
+  fallbackColor: Color = LocalAnimePlayPalette.current.surface
 ): Color {
   val context = LocalContext.current
   var tintedColor by remember(imageUri) { mutableStateOf(fallbackColor) }

@@ -92,3 +92,30 @@ val AnimePlayTypography = Typography(
     letterSpacing = 0.2.sp
   )
 )
+
+fun scaleAnimePlayTypography(preset: String): Typography {
+  val multiplier = when (preset) {
+    "small" -> 0.90f
+    "large" -> 1.14f
+    else -> 1.0f
+  }
+  if (multiplier == 1.0f) return AnimePlayTypography
+
+  fun TextStyle.scaled(): TextStyle = copy(
+    fontSize = fontSize * multiplier,
+    lineHeight = lineHeight * multiplier
+  )
+
+  return AnimePlayTypography.copy(
+    headlineMedium = AnimePlayTypography.headlineMedium.scaled(),
+    titleLarge = AnimePlayTypography.titleLarge.scaled(),
+    titleMedium = AnimePlayTypography.titleMedium.scaled(),
+    titleSmall = AnimePlayTypography.titleSmall.scaled(),
+    bodyLarge = AnimePlayTypography.bodyLarge.scaled(),
+    bodyMedium = AnimePlayTypography.bodyMedium.scaled(),
+    bodySmall = AnimePlayTypography.bodySmall.scaled(),
+    labelLarge = AnimePlayTypography.labelLarge.scaled(),
+    labelMedium = AnimePlayTypography.labelMedium.scaled(),
+    labelSmall = AnimePlayTypography.labelSmall.scaled()
+  )
+}

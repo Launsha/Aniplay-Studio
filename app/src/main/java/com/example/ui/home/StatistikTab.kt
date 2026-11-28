@@ -42,11 +42,9 @@ import com.example.R
 import com.example.data.local.entity.EpisodeWithAnime
 import com.example.ui.components.VideoThumbnail
 import com.example.ui.theme.AnimePlayRoleShapes
-import com.example.ui.theme.ObsidianDivider
-import com.example.ui.theme.ObsidianSurfaceElevated
+import com.example.ui.theme.LocalAnimePlayPalette
 import com.example.ui.theme.SecondaryGray
 import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.VlcOrange
 import com.example.util.TimeFormatters
 import com.patrykandpatrick.vico.compose.cartesian.CartesianChartHost
 import com.patrykandpatrick.vico.compose.cartesian.axis.HorizontalAxis
@@ -117,14 +115,14 @@ fun StatistikTab(
 
     item {
       Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        HorizontalDivider(color = ObsidianDivider)
+        HorizontalDivider(color = LocalAnimePlayPalette.current.divider)
         AnimeStatisticsSection(weeklyStats = state.weeklyStats)
       }
     }
 
     item {
       Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        HorizontalDivider(color = ObsidianDivider)
+        HorizontalDivider(color = LocalAnimePlayPalette.current.divider)
         AchievementsSection(
           achievements = state.achievements,
           completedAnimeCount = state.completedAnimeCount
@@ -135,7 +133,7 @@ fun StatistikTab(
     if (state.totalLibraryCount > 0) {
       item {
         Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-          HorizontalDivider(color = ObsidianDivider)
+          HorizontalDivider(color = LocalAnimePlayPalette.current.divider)
           MalStatusBreakdownSection(
             totalCount = state.totalLibraryCount,
             breakdown = state.malStatusBreakdown
@@ -146,7 +144,7 @@ fun StatistikTab(
 
     item {
       Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        HorizontalDivider(color = ObsidianDivider)
+        HorizontalDivider(color = LocalAnimePlayPalette.current.divider)
         Text(
           text = stringResource(R.string.stats_recent_history_title),
           style = MaterialTheme.typography.titleMedium,
@@ -246,7 +244,7 @@ fun AnimeStatisticsSection(
             rememberColumnCartesianLayer(
               columnProvider = ColumnCartesianLayer.ColumnProvider.series(
                 rememberLineComponent(
-                  fill = Fill(VlcOrange),
+                  fill = Fill(LocalAnimePlayPalette.current.accent),
                   thickness = 16.dp
                 )
               )
@@ -348,7 +346,7 @@ private fun AchievementsSection(
           Icon(
             imageVector = if (milestone.isUnlocked) Icons.Rounded.CheckCircle else Icons.Rounded.Lock,
             contentDescription = null,
-            tint = if (milestone.isUnlocked) VlcOrange else SecondaryGray,
+            tint = if (milestone.isUnlocked) LocalAnimePlayPalette.current.accent else SecondaryGray,
             modifier = Modifier.size(20.dp)
           )
           Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -418,8 +416,8 @@ private fun MalStatusBreakdownSection(
         }
         LinearProgressIndicator(
           progress = { fraction },
-          color = VlcOrange,
-          trackColor = ObsidianSurfaceElevated,
+          color = LocalAnimePlayPalette.current.accent,
+          trackColor = LocalAnimePlayPalette.current.surfaceElevated,
           modifier = Modifier
             .fillMaxWidth()
             .height(5.dp)
@@ -471,7 +469,7 @@ private fun RecentHistoryRow(
     Icon(
       imageVector = Icons.Rounded.PlayArrow,
       contentDescription = stringResource(R.string.player_play),
-      tint = VlcOrange
+      tint = LocalAnimePlayPalette.current.accent
     )
   }
 }

@@ -52,7 +52,8 @@ class AnimeRepository @Inject constructor(
   private val scanner: MediaStoreScanner,
   private val introOutroDetector: IntroOutroDetector,
   private val settingsDataStore: AppSettingsDataStore,
-  private val jikanApiService: JikanApiService
+  private val jikanApiService: JikanApiService,
+  private val malSyncRepository: MalSyncRepository
 ) {
 
   private val scanMutex = Mutex()
@@ -430,15 +431,23 @@ class AnimeRepository @Inject constructor(
       if (settings.saveWatchHistory) {
         animeDao.updateLastPlayedAt(ep.animeId, now)
       }
-      if (isWatched) {
+      if (isWatched && !ep.isWatched) {
         syncMalAutoStatus(ep.animeId)
+        malSyncRepository.pushAnimeState(ep.animeId)
       }
     }
   }
 
   suspend fun setEpisodeWatched(episodeId: Long, isWatched: Boolean) = withContext(Dispatchers.IO) {
     episodeDao.setWatched(episodeId, isWatched)
-    episodeDao.getById(episodeId)?.let { syncMalAutoStatus(it.animeId) }
+    episodeDao.getById(episodeId)?.let {
+      syncMalAutoStatus(it.animeId)
+      malSyncRepository.pushAnimeState(it.animeId)
+    }
+  }
+
+  suspend fun updateAnimePlaybackSpeed(animeId: Long, speed: Float?) = withContext(Dispatchers.IO) {
+    animeDao.updatePlaybackSpeed(animeId, speed)
   }
 
   private suspend fun syncMalAutoStatus(animeId: Long) {
@@ -670,6 +679,7 @@ class AnimeRepository @Inject constructor(
         malLookupDone = true
       )
     )
+    malSyncRepository.pushAnimeState(animeId)
   }
 
   suspend fun updateMalTracking(
@@ -686,6 +696,7 @@ class AnimeRepository @Inject constructor(
       malStatus = malStatus,
       malUserScore = malUserScore
     )
+    malSyncRepository.pushAnimeState(animeId)
   }
 
   suspend fun getLibrarySnapshot(): List<AnimeWithStats> = withContext(Dispatchers.IO) {

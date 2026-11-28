@@ -68,6 +68,15 @@ data class PlayerUiState(
   val subtitleColorPreset: String = "white",
   val subtitleBackgroundBox: Boolean = true,
   val seekJumpSeconds: Int = 10,
+  val rewindSeconds: Int = 10,
+  val forwardSeconds: Int = 10,
+  val longJumpSeconds: Int = 60,
+  val swipeSeekSensitivity: String = "normal",
+  val resumeBehavior: String = "auto",
+  val showRemainingTime: Boolean = false,
+  val autoRotateLock: Boolean = false,
+  val rememberPlaybackSpeedMode: String = "global",
+  val pendingResumePromptPositionMs: Long? = null,
   val controlsAutoHideSeconds: Int = 3,
   val enableBrightnessVolumeGestures: Boolean = true,
   val enableHorizontalSwipeSeek: Boolean = true,
@@ -144,18 +153,30 @@ class PlayerViewModel @Inject constructor(
       val subMime = resolvedSub?.let { resolveSubtitleMimeType(it, subName) } ?: MIME_SUBRIP
       val bookmarks = repository.observeBookmarksForEpisode(episode.id).first()
 
-      val resumePosition = when {
-        explicitStartPosMs >= 0L -> explicitStartPosMs
-        else -> {
-          val saved = episode.lastPositionMs
-          val dur = episode.durationMs
-          val thresholdFraction = settings.watchedThresholdPercent / 100.0
-          if (saved > 0L && !episode.isWatched && (dur <= 0L || saved < (dur * thresholdFraction).toLong())) {
-            saved
-          } else {
-            0L
-          }
-        }
+      val saved = episode.lastPositionMs
+      val dur = episode.durationMs
+      val thresholdFraction = settings.watchedThresholdPercent / 100.0
+      val validSavedPosition = if (
+        saved > 0L &&
+        !episode.isWatched &&
+        (dur <= 0L || saved < (dur * thresholdFraction).toLong())
+      ) {
+        saved
+      } else {
+        0L
+      }
+
+      val (resumePosition, promptPosition) = when {
+        explicitStartPosMs >= 0L -> explicitStartPosMs to null
+        settings.resumeBehavior == "restart" -> 0L to null
+        settings.resumeBehavior == "ask" && validSavedPosition > 3_000L -> 0L to validSavedPosition
+        else -> validSavedPosition to null
+      }
+
+      val effectiveSpeed = if (settings.rememberPlaybackSpeedMode == "per_anime") {
+        withAnime.anime.playbackSpeed ?: settings.defaultPlaybackSpeed
+      } else {
+        settings.defaultPlaybackSpeed
       }
 
       _uiState.update {
@@ -173,7 +194,7 @@ class PlayerViewModel @Inject constructor(
           subtitlesEnabled = settings.autoEnableSubtitles,
           subtitleDelayMs = settings.subtitleDelayMs,
           audioDelayMs = settings.audioDelayMs,
-          playbackSpeed = settings.defaultPlaybackSpeed,
+          playbackSpeed = effectiveSpeed,
           autoPlayNextEpisode = settings.autoPlayNextEpisode,
           watchedThresholdPercent = settings.watchedThresholdPercent,
           hardwareAccelerationMode = settings.hardwareAccelerationMode,
@@ -188,7 +209,16 @@ class PlayerViewModel @Inject constructor(
           subtitleFontSizeSp = settings.subtitleFontSizeSp,
           subtitleColorPreset = settings.subtitleColorPreset,
           subtitleBackgroundBox = settings.subtitleBackgroundBox,
-          seekJumpSeconds = settings.seekJumpSeconds,
+          seekJumpSeconds = settings.rewindSeconds,
+          rewindSeconds = settings.rewindSeconds,
+          forwardSeconds = settings.forwardSeconds,
+          longJumpSeconds = settings.longJumpSeconds,
+          swipeSeekSensitivity = settings.swipeSeekSensitivity,
+          resumeBehavior = settings.resumeBehavior,
+          showRemainingTime = settings.showRemainingTime,
+          autoRotateLock = settings.autoRotateLock,
+          rememberPlaybackSpeedMode = settings.rememberPlaybackSpeedMode,
+          pendingResumePromptPositionMs = promptPosition,
           controlsAutoHideSeconds = settings.controlsAutoHideSeconds,
           enableBrightnessVolumeGestures = settings.enableBrightnessVolumeGestures,
           enableHorizontalSwipeSeek = settings.enableHorizontalSwipeSeek,
@@ -207,15 +237,22 @@ class PlayerViewModel @Inject constructor(
         )
       }
 
-      controller.configureSubtitleAppearance(
-        fontSizeSp = settings.subtitleFontSizeSp,
-        colorPreset = settings.subtitleColorPreset,
-        backgroundBox = settings.subtitleBackgroundBox
+      controller.configureVlcOptions(
+        videoPerformanceMode = settings.videoPerformanceMode,
+        audioOutputMode = settings.audioOutputMode,
+        subtitleFontSizeSp = settings.subtitleFontSizeSp,
+        subtitleColorPreset = settings.subtitleColorPreset,
+        subtitleBackgroundBox = settings.subtitleBackgroundBox,
+        subtitleEncoding = settings.subtitleEncoding,
+        subtitleBold = settings.subtitleBold,
+        subtitleOutline = settings.subtitleOutline,
+        subtitleBottomMargin = settings.subtitleBottomMargin,
+        preferredSubtitleLanguage = settings.preferredSubtitleLanguage
       )
       controller.openMedia(
         fileUri = episode.fileUri,
         startPositionMs = resumePosition,
-        playbackSpeed = settings.defaultPlaybackSpeed,
+        playbackSpeed = effectiveSpeed,
         hardwareAccelerationMode = settings.hardwareAccelerationMode,
         bufferProfile = settings.bufferProfile,
         preferredAudioLanguage = settings.preferredAudioLanguage,
@@ -228,6 +265,19 @@ class PlayerViewModel @Inject constructor(
         aspectRatioMode = settings.defaultAspectRatio
       )
     }
+  }
+
+  fun chooseResumeFromSaved() {
+    val target = _uiState.value.pendingResumePromptPositionMs ?: return
+    _uiState.update { it.copy(pendingResumePromptPositionMs = null) }
+    controller.seekTo(target)
+    controller.play()
+  }
+
+  fun dismissResumePromptAndPlayFromStart() {
+    _uiState.update { it.copy(pendingResumePromptPositionMs = null) }
+    controller.seekTo(0L)
+    controller.play()
   }
 
   fun retryPlayback() {
@@ -275,7 +325,25 @@ class PlayerViewModel @Inject constructor(
   fun setPlaybackSpeed(speed: Float) {
     _uiState.update { it.copy(playbackSpeed = speed) }
     controller.setPlaybackSpeed(speed)
+    viewModelScope.launch {
+      if (_uiState.value.rememberPlaybackSpeedMode == "per_anime") {
+        val animeId = _uiState.value.animeId
+        if (animeId > 0L) {
+          repository.updateAnimePlaybackSpeed(animeId, speed)
+        }
+      } else {
+        settingsDataStore.setDefaultPlaybackSpeed(speed)
+      }
+    }
   }
+
+  fun selectChapter(index: Int) {
+    controller.selectChapter(index)
+  }
+
+  fun previousChapter(): Boolean = controller.previousChapter()
+
+  fun nextChapter(): Boolean = controller.nextChapter()
 
   fun cycleAspectRatio(): String {
     val order = listOf("fit", "fill", "16_9", "4_3", "21_9")

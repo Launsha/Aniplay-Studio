@@ -25,7 +25,10 @@ data class AnimeEntity(
   val malStatus: String = "watching",
   val malUserScore: Int? = null,
   val isFavorite: Boolean = false,
-  val malLookupDone: Boolean = false
+  val malLookupDone: Boolean = false,
+  val playbackSpeed: Float? = null,
+  val malEpisodesWatched: Int? = null,
+  val malLastSyncedHash: String = ""
 ) {
   val effectiveCoverUri: String?
     get() = customCoverUri?.takeIf { it.isNotBlank() } ?: coverUri

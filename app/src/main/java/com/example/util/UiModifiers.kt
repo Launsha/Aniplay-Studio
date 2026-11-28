@@ -9,12 +9,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import com.example.ui.theme.LocalReduceAnimations
 
 @Composable
 fun Modifier.scaleOnPress(
   interactionSource: MutableInteractionSource,
   pressedScale: Float = 0.97f
 ): Modifier {
+  if (LocalReduceAnimations.current) return this
   val isPressed by interactionSource.collectIsPressedAsState()
   val scale by animateFloatAsState(
     targetValue = if (isPressed) pressedScale else 1f,

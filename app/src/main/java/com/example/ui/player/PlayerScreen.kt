@@ -17,12 +17,15 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,10 +44,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AspectRatio
@@ -57,13 +62,13 @@ import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.ClosedCaptionDisabled
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FastForward
-import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
@@ -107,6 +112,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -118,13 +124,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.ui.theme.AnimePlayRoleShapes
-import com.example.ui.theme.ObsidianBackground
-import com.example.ui.theme.ObsidianBorder
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.OnPrimaryBlack
+import com.example.ui.theme.LocalAnimePlayPalette
+import com.example.ui.theme.LocalReduceAnimations
 import com.example.ui.theme.SecondaryGray
 import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.VlcOrange
 import com.example.util.TimeFormatters
 import com.example.util.scaleOnPress
 import kotlinx.coroutines.delay
@@ -148,11 +151,14 @@ private data class GestureIndicatorState(
 
 private val speedOptions = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PlayerScreen(
   onBack: () -> Unit,
   viewModel: PlayerViewModel = hiltViewModel()
 ) {
+  val palette = LocalAnimePlayPalette.current
+  val reduceAnimations = LocalReduceAnimations.current
   val context = LocalContext.current
   val view = LocalView.current
   val lifecycleOwner = LocalLifecycleOwner.current
@@ -168,6 +174,8 @@ fun PlayerScreen(
   val vlcError by controller.error.collectAsStateWithLifecycle()
   val audioTrackOptions by controller.audioTracks.collectAsStateWithLifecycle()
   val subTrackOptions by controller.subtitleTracks.collectAsStateWithLifecycle()
+  val chapterOptions by controller.chapters.collectAsStateWithLifecycle()
+  val currentChapterIndex by controller.currentChapterIndex.collectAsStateWithLifecycle()
   val mediaInfo by controller.mediaInfo.collectAsStateWithLifecycle()
   val endReachedCount by controller.endReachedCount.collectAsStateWithLifecycle()
 
@@ -195,6 +203,7 @@ fun PlayerScreen(
   var showJumpToTimeDialog by remember { mutableStateOf(false) }
   var showMediaInfoDialog by remember { mutableStateOf(false) }
   var showQueueDialog by remember { mutableStateOf(false) }
+  var showChaptersDialog by remember { mutableStateOf(false) }
   var doubleTapFeedback by remember { mutableStateOf<Pair<Boolean, Int>?>(null) }
   var gestureIndicator by remember { mutableStateOf<GestureIndicatorState?>(null) }
   var feedbackToastText by remember { mutableStateOf<String?>(null) }
@@ -222,13 +231,24 @@ fun PlayerScreen(
   }
   val latestDurationMs by rememberUpdatedState(totalDurationMs)
 
+  // Pause while asking whether to resume or restart
+  LaunchedEffect(state.pendingResumePromptPositionMs, isPlaying) {
+    if (state.pendingResumePromptPositionMs != null && isPlaying) {
+      controller.pause()
+    }
+  }
+
   // Orientation & Keep Screen On
-  DisposableEffect(activity, view, state.orientationMode, state.keepScreenOn) {
+  DisposableEffect(activity, view, state.orientationMode, state.autoRotateLock, state.keepScreenOn) {
     val window = activity?.window
-    activity?.requestedOrientation = when (state.orientationMode) {
-      "locked_landscape" -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-      "system" -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-      else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    activity?.requestedOrientation = if (state.autoRotateLock) {
+      ActivityInfo.SCREEN_ORIENTATION_LOCKED
+    } else {
+      when (state.orientationMode) {
+        "locked_landscape" -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        "system" -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+      }
     }
     if (state.keepScreenOn) {
       window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -459,6 +479,8 @@ fun PlayerScreen(
     showJumpToTimeDialog,
     showMediaInfoDialog,
     showQueueDialog,
+    showChaptersDialog,
+    state.pendingResumePromptPositionMs,
     isScreenLocked,
     hasPlaybackError
   ) {
@@ -472,6 +494,8 @@ fun PlayerScreen(
       !showJumpToTimeDialog &&
       !showMediaInfoDialog &&
       !showQueueDialog &&
+      !showChaptersDialog &&
+      state.pendingResumePromptPositionMs == null &&
       !hasPlaybackError &&
       autoHideSec > 0
     ) {
@@ -599,7 +623,7 @@ fun PlayerScreen(
             }
           }
         }
-        .pointerInput(controller, isScreenLocked, state.enableDoubleTapSeek, state.seekJumpSeconds) {
+        .pointerInput(controller, isScreenLocked, state.enableDoubleTapSeek, state.rewindSeconds, state.forwardSeconds) {
           detectTapGestures(
             onTap = {
               controlsVisible = !controlsVisible
@@ -608,7 +632,8 @@ fun PlayerScreen(
             onDoubleTap = { offset ->
               if (!isScreenLocked && state.enableDoubleTapSeek) {
                 val isForward = offset.x >= containerWidthPx / 2f
-                val jumpMs = state.seekJumpSeconds * 1000L
+                val seconds = if (isForward) state.forwardSeconds else state.rewindSeconds
+                val jumpMs = seconds * 1000L
                 val delta = if (isForward) jumpMs else -jumpMs
                 val maxDur = latestDurationMs.takeIf { it > 0L } ?: Long.MAX_VALUE
                 val target = (controller.positionMs.value + delta).coerceIn(0L, maxDur)
@@ -681,7 +706,7 @@ fun PlayerScreen(
             }
           )
         }
-        .pointerInput(controller, isScreenLocked, state.enableHorizontalSwipeSeek) {
+        .pointerInput(controller, isScreenLocked, state.enableHorizontalSwipeSeek, state.swipeSeekSensitivity) {
           detectHorizontalDragGestures(
             onDragStart = {
               if (isScreenLocked || !state.enableHorizontalSwipeSeek) return@detectHorizontalDragGestures
@@ -703,7 +728,12 @@ fun PlayerScreen(
             onHorizontalDrag = { _, dragAmount ->
               if (isScreenLocked || !state.enableHorizontalSwipeSeek) return@detectHorizontalDragGestures
               horizontalAccumulatedPx += dragAmount
-              val deltaMs = ((horizontalAccumulatedPx / containerWidthPx) * 90_000f).toLong()
+              val sensitivityMultiplier = when (state.swipeSeekSensitivity) {
+                "low" -> 0.5f
+                "high" -> 1.8f
+                else -> 1.0f
+              }
+              val deltaMs = ((horizontalAccumulatedPx / containerWidthPx) * 90_000f * sensitivityMultiplier).toLong()
               val maxDur = latestDurationMs.takeIf { it > 0L } ?: Long.MAX_VALUE
               val target = (horizontalStartPosMs + deltaMs).coerceIn(0L, maxDur)
               horizontalSwipeTargetMs = target
@@ -768,6 +798,7 @@ fun PlayerScreen(
     )
 
     doubleTapFeedback?.let { (isForward, _) ->
+      val badgeSec = if (isForward) state.forwardSeconds else state.rewindSeconds
       Box(
         modifier = Modifier
           .fillMaxHeight()
@@ -776,9 +807,9 @@ fun PlayerScreen(
         contentAlignment = Alignment.Center
       ) {
         Surface(
-          color = ObsidianSurface.copy(alpha = 0.88f),
+          color = palette.surface.copy(alpha = 0.88f),
           shape = AnimePlayRoleShapes.Chip,
-          border = BorderStroke(1.dp, ObsidianBorder)
+          border = BorderStroke(1.dp, palette.border)
         ) {
           Row(
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
@@ -786,14 +817,14 @@ fun PlayerScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
           ) {
             Icon(
-              imageVector = if (isForward) Icons.Rounded.Forward10 else Icons.Rounded.Replay10,
+              imageVector = if (isForward) Icons.Rounded.FastForward else Icons.Rounded.FastRewind,
               contentDescription = null,
               tint = TextPrimary
             )
             Text(
               text = stringResource(
                 if (isForward) R.string.player_seek_forward_badge else R.string.player_seek_backward_badge,
-                state.seekJumpSeconds
+                badgeSec
               ),
               style = MaterialTheme.typography.titleSmall,
               color = TextPrimary
@@ -805,9 +836,9 @@ fun PlayerScreen(
 
     gestureIndicator?.let { indicator ->
       Surface(
-        color = ObsidianSurface.copy(alpha = 0.9f),
+        color = palette.surface.copy(alpha = 0.9f),
         shape = AnimePlayRoleShapes.Dialog,
-        border = BorderStroke(1.dp, ObsidianBorder),
+        border = BorderStroke(1.dp, palette.border),
         modifier = Modifier
           .align(Alignment.Center)
           .width(200.dp)
@@ -852,8 +883,8 @@ fun PlayerScreen(
           }
           LinearProgressIndicator(
             progress = { indicator.percent / 100f },
-            color = VlcOrange,
-            trackColor = ObsidianBackground,
+            color = palette.accent,
+            trackColor = palette.background,
             modifier = Modifier
               .fillMaxWidth()
               .height(6.dp)
@@ -865,9 +896,9 @@ fun PlayerScreen(
 
     feedbackToastText?.let { toastText ->
       Surface(
-        color = ObsidianSurface.copy(alpha = 0.92f),
+        color = palette.surface.copy(alpha = 0.92f),
         shape = AnimePlayRoleShapes.Chip,
-        border = BorderStroke(1.dp, ObsidianBorder),
+        border = BorderStroke(1.dp, palette.border),
         modifier = Modifier
           .align(Alignment.TopCenter)
           .windowInsetsPadding(WindowInsets.safeDrawing)
@@ -882,13 +913,13 @@ fun PlayerScreen(
       }
     }
 
-    if ((isBuffering || state.isLoadingEpisode) && !hasPlaybackError) {
+    if ((isBuffering || state.isLoadingEpisode) && !hasPlaybackError && state.pendingResumePromptPositionMs == null) {
       Column(
         modifier = Modifier.align(Alignment.Center),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp)
       ) {
-        CircularProgressIndicator(color = VlcOrange, strokeWidth = 3.dp)
+        CircularProgressIndicator(color = palette.accent, strokeWidth = 3.dp)
         Text(
           text = stringResource(R.string.player_loading),
           style = MaterialTheme.typography.bodySmall,
@@ -913,8 +944,8 @@ fun PlayerScreen(
     // Screen Locked Overlay (only Unlock button)
     AnimatedVisibility(
       visible = controlsVisible && isScreenLocked && !hasPlaybackError,
-      enter = fadeIn(),
-      exit = fadeOut(),
+      enter = if (reduceAnimations) androidx.compose.animation.EnterTransition.None else fadeIn(),
+      exit = if (reduceAnimations) androidx.compose.animation.ExitTransition.None else fadeOut(),
       modifier = Modifier
         .align(Alignment.CenterStart)
         .windowInsetsPadding(WindowInsets.safeDrawing)
@@ -926,9 +957,9 @@ fun PlayerScreen(
           controlsVisible = true
           interactionNonce++
         },
-        color = ObsidianSurface.copy(alpha = 0.9f),
+        color = palette.surface.copy(alpha = 0.9f),
         shape = AnimePlayRoleShapes.Button,
-        border = BorderStroke(1.dp, ObsidianBorder)
+        border = BorderStroke(1.dp, palette.border)
       ) {
         Row(
           modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -952,8 +983,8 @@ fun PlayerScreen(
     // Full VLC Controls Overlay
     AnimatedVisibility(
       visible = controlsVisible && !isScreenLocked && !hasPlaybackError,
-      enter = fadeIn(),
-      exit = fadeOut(),
+      enter = if (reduceAnimations) androidx.compose.animation.EnterTransition.None else fadeIn(),
+      exit = if (reduceAnimations) androidx.compose.animation.ExitTransition.None else fadeOut(),
       modifier = Modifier.fillMaxSize()
     ) {
       Box(
@@ -1087,7 +1118,7 @@ fun PlayerScreen(
                 contentDescription = stringResource(
                   if (state.subtitlesEnabled) R.string.player_subtitle_on else R.string.player_subtitle_off
                 ),
-                tint = if (state.subtitlesEnabled) VlcOrange else SecondaryGray
+                tint = if (state.subtitlesEnabled) palette.accent else SecondaryGray
               )
             }
 
@@ -1151,14 +1182,14 @@ fun PlayerScreen(
               DropdownMenu(
                 expanded = showSpeedMenu,
                 onDismissRequest = { showSpeedMenu = false },
-                containerColor = ObsidianSurface
+                containerColor = palette.surface
               ) {
                 speedOptions.forEach { speed ->
                   DropdownMenuItem(
                     text = {
                       Text(
                         text = stringResource(R.string.player_speed_value, formatSpeed(speed)),
-                        color = if (speed == state.playbackSpeed) VlcOrange else TextPrimary
+                        color = if (speed == state.playbackSpeed) palette.accent else TextPrimary
                       )
                     },
                     onClick = {
@@ -1193,26 +1224,45 @@ fun PlayerScreen(
         Row(
           modifier = Modifier.align(Alignment.Center),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(32.dp)
+          horizontalArrangement = Arrangement.spacedBy(28.dp)
         ) {
-          IconButton(
-            onClick = {
-              val target = (controller.positionMs.value - state.seekJumpSeconds * 1000L).coerceAtLeast(0L)
-              controller.seekTo(target)
-              interactionNonce++
-            },
+          Surface(
+            color = palette.surface.copy(alpha = 0.72f),
+            shape = CircleShape,
             modifier = Modifier
-              .size(56.dp)
+              .size(60.dp)
               .clip(CircleShape)
-              .background(ObsidianSurface.copy(alpha = 0.72f))
+              .combinedClickable(
+                onClick = {
+                  val target = (controller.positionMs.value - state.rewindSeconds * 1000L).coerceAtLeast(0L)
+                  controller.seekTo(target)
+                  interactionNonce++
+                },
+                onLongClick = {
+                  val target = (controller.positionMs.value - state.longJumpSeconds * 1000L).coerceAtLeast(0L)
+                  controller.seekTo(target)
+                  feedbackToastText = context.getString(R.string.player_seek_backward_badge, state.longJumpSeconds)
+                  interactionNonce++
+                }
+              )
               .testTag("player_rewind_button")
           ) {
-            Icon(
-              imageVector = Icons.Rounded.Replay10,
-              contentDescription = stringResource(R.string.player_rewind_10, state.seekJumpSeconds),
-              tint = TextPrimary,
-              modifier = Modifier.size(30.dp)
-            )
+            Column(
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.Center
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.FastRewind,
+                contentDescription = stringResource(R.string.player_rewind_10, state.rewindSeconds),
+                tint = TextPrimary,
+                modifier = Modifier.size(22.dp)
+              )
+              Text(
+                text = "-${state.rewindSeconds}d",
+                fontSize = 10.sp,
+                color = TextPrimary
+              )
+            }
           }
 
           val playInteraction = remember { MutableInteractionSource() }
@@ -1229,7 +1279,7 @@ fun PlayerScreen(
               interactionNonce++
             },
             interactionSource = playInteraction,
-            color = VlcOrange,
+            color = palette.accent,
             shape = CircleShape,
             modifier = Modifier
               .size(68.dp)
@@ -1242,31 +1292,51 @@ fun PlayerScreen(
                 contentDescription = stringResource(
                   if (isPlaying) R.string.player_pause else R.string.player_play
                 ),
-                tint = OnPrimaryBlack,
+                tint = palette.onAccent,
                 modifier = Modifier.size(38.dp)
               )
             }
           }
 
-          IconButton(
-            onClick = {
-              val maxDur = totalDurationMs.takeIf { it > 0L } ?: Long.MAX_VALUE
-              val target = (controller.positionMs.value + state.seekJumpSeconds * 1000L).coerceIn(0L, maxDur)
-              controller.seekTo(target)
-              interactionNonce++
-            },
+          Surface(
+            color = palette.surface.copy(alpha = 0.72f),
+            shape = CircleShape,
             modifier = Modifier
-              .size(56.dp)
+              .size(60.dp)
               .clip(CircleShape)
-              .background(ObsidianSurface.copy(alpha = 0.72f))
+              .combinedClickable(
+                onClick = {
+                  val maxDur = totalDurationMs.takeIf { it > 0L } ?: Long.MAX_VALUE
+                  val target = (controller.positionMs.value + state.forwardSeconds * 1000L).coerceIn(0L, maxDur)
+                  controller.seekTo(target)
+                  interactionNonce++
+                },
+                onLongClick = {
+                  val maxDur = totalDurationMs.takeIf { it > 0L } ?: Long.MAX_VALUE
+                  val target = (controller.positionMs.value + state.longJumpSeconds * 1000L).coerceIn(0L, maxDur)
+                  controller.seekTo(target)
+                  feedbackToastText = context.getString(R.string.player_seek_forward_badge, state.longJumpSeconds)
+                  interactionNonce++
+                }
+              )
               .testTag("player_forward_button")
           ) {
-            Icon(
-              imageVector = Icons.Rounded.Forward10,
-              contentDescription = stringResource(R.string.player_forward_10, state.seekJumpSeconds),
-              tint = TextPrimary,
-              modifier = Modifier.size(30.dp)
-            )
+            Column(
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.Center
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.FastForward,
+                contentDescription = stringResource(R.string.player_forward_10, state.forwardSeconds),
+                tint = TextPrimary,
+                modifier = Modifier.size(22.dp)
+              )
+              Text(
+                text = "+${state.forwardSeconds}d",
+                fontSize = 10.sp,
+                color = TextPrimary
+              )
+            }
           }
         }
 
@@ -1306,8 +1376,8 @@ fun PlayerScreen(
               },
               valueRange = 0f..safeDuration.toFloat(),
               colors = SliderDefaults.colors(
-                thumbColor = VlcOrange,
-                activeTrackColor = VlcOrange,
+                thumbColor = palette.accent,
+                activeTrackColor = palette.accent,
                 inactiveTrackColor = SecondaryGray.copy(alpha = 0.35f)
               ),
               modifier = Modifier
@@ -1315,8 +1385,13 @@ fun PlayerScreen(
                 .testTag("player_seek_slider")
             )
 
+            val rightTimestamp = if (state.showRemainingTime && totalDurationMs > 0L) {
+              "-${TimeFormatters.formatDuration((totalDurationMs - displayedPosition).coerceAtLeast(0L))}"
+            } else {
+              TimeFormatters.formatDuration(totalDurationMs)
+            }
             Text(
-              text = TimeFormatters.formatDuration(totalDurationMs),
+              text = rightTimestamp,
               style = MaterialTheme.typography.labelMedium,
               color = SecondaryGray
             )
@@ -1328,6 +1403,9 @@ fun PlayerScreen(
             verticalAlignment = Alignment.CenterVertically
           ) {
             Row(
+              modifier = Modifier
+                .weight(1f, fill = false)
+                .horizontalScroll(rememberScrollState()),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
@@ -1379,7 +1457,7 @@ fun PlayerScreen(
                   interactionNonce++
                 },
                 shape = AnimePlayRoleShapes.Button,
-                border = BorderStroke(1.dp, ObsidianBorder),
+                border = BorderStroke(1.dp, palette.border),
                 modifier = Modifier
                   .height(38.dp)
                   .testTag("player_skip_op_button")
@@ -1404,7 +1482,7 @@ fun PlayerScreen(
                   interactionNonce++
                 },
                 shape = AnimePlayRoleShapes.Button,
-                border = BorderStroke(1.dp, ObsidianBorder),
+                border = BorderStroke(1.dp, palette.border),
                 modifier = Modifier
                   .height(38.dp)
                   .testTag("player_intro_outro_button")
@@ -1421,6 +1499,63 @@ fun PlayerScreen(
                   style = MaterialTheme.typography.labelSmall,
                   color = TextPrimary
                 )
+              }
+
+              if (chapterOptions.isNotEmpty()) {
+                IconButton(
+                  onClick = {
+                    viewModel.previousChapter()
+                    interactionNonce++
+                  },
+                  modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("player_prev_chapter_button")
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.SkipPrevious,
+                    contentDescription = stringResource(R.string.player_chapter_prev),
+                    tint = TextPrimary
+                  )
+                }
+                OutlinedButton(
+                  onClick = {
+                    showChaptersDialog = true
+                    interactionNonce++
+                  },
+                  shape = AnimePlayRoleShapes.Button,
+                  border = BorderStroke(1.dp, palette.border),
+                  modifier = Modifier
+                    .height(38.dp)
+                    .testTag("player_chapters_button")
+                ) {
+                  Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.List,
+                    contentDescription = null,
+                    tint = TextPrimary,
+                    modifier = Modifier.size(16.dp)
+                  )
+                  Spacer(modifier = Modifier.width(4.dp))
+                  Text(
+                    text = stringResource(R.string.player_chapters_short),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextPrimary
+                  )
+                }
+                IconButton(
+                  onClick = {
+                    viewModel.nextChapter()
+                    interactionNonce++
+                  },
+                  modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("player_next_chapter_button")
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.SkipNext,
+                    contentDescription = stringResource(R.string.player_chapter_next),
+                    tint = TextPrimary
+                  )
+                }
               }
             }
 
@@ -1441,11 +1576,11 @@ fun PlayerScreen(
                 },
                 interactionSource = nextInteraction,
                 colors = ButtonDefaults.buttonColors(
-                  containerColor = ObsidianSurface.copy(alpha = 0.9f),
+                  containerColor = palette.surface.copy(alpha = 0.9f),
                   contentColor = TextPrimary
                 ),
                 shape = AnimePlayRoleShapes.Button,
-                border = BorderStroke(1.dp, ObsidianBorder),
+                border = BorderStroke(1.dp, palette.border),
                 modifier = Modifier
                   .height(44.dp)
                   .scaleOnPress(nextInteraction)
@@ -1514,6 +1649,7 @@ fun PlayerScreen(
       autoSkipOutro = state.autoSkipOutro,
       backgroundAudioPlay = state.backgroundAudioPlay,
       canUsePip = state.enablePictureInPicture && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O,
+      chaptersCount = chapterOptions.size,
       onSelectEqPreset = viewModel::setEqualizerPreset,
       onChangeAudioBoost = viewModel::setAudioBoostPercent,
       onSelectSleepMinutes = { mins ->
@@ -1548,6 +1684,7 @@ fun PlayerScreen(
       onToggleAutoSkipOutro = viewModel::setAutoSkipOutro,
       onToggleBackgroundAudio = viewModel::setBackgroundAudioPlay,
       onOpenIntroOutroScanner = { showIntroOutroDialog = true },
+      onOpenChapters = { showChaptersDialog = true },
       onOpenJumpToTime = { showJumpToTimeDialog = true },
       onOpenMediaInfo = { showMediaInfoDialog = true },
       onCaptureScreenshot = {
@@ -1638,6 +1775,32 @@ fun PlayerScreen(
       onDismiss = { showQueueDialog = false }
     )
   }
+
+  if (showChaptersDialog) {
+    ChapterListDialog(
+      chapters = chapterOptions,
+      currentChapterIndex = currentChapterIndex,
+      onSelectChapter = { idx ->
+        viewModel.selectChapter(idx)
+        interactionNonce++
+      },
+      onDismiss = { showChaptersDialog = false }
+    )
+  }
+
+  state.pendingResumePromptPositionMs?.let { savedPosMs ->
+    ResumePromptDialog(
+      savedPositionMs = savedPosMs,
+      onResume = {
+        viewModel.chooseResumeFromSaved()
+        interactionNonce++
+      },
+      onRestart = {
+        viewModel.dismissResumePromptAndPlayFromStart()
+        interactionNonce++
+      }
+    )
+  }
 }
 
 @Composable
@@ -1646,10 +1809,11 @@ private fun PlayerErrorOverlay(
   onRetrySoftwareDecoder: () -> Unit,
   onBack: () -> Unit
 ) {
+  val palette = LocalAnimePlayPalette.current
   Box(
     modifier = Modifier
       .fillMaxSize()
-      .background(ObsidianBackground.copy(alpha = 0.94f))
+      .background(palette.background.copy(alpha = 0.94f))
       .padding(24.dp),
     contentAlignment = Alignment.Center
   ) {
@@ -1680,8 +1844,8 @@ private fun PlayerErrorOverlay(
         onClick = onRetrySoftwareDecoder,
         shape = AnimePlayRoleShapes.Button,
         colors = ButtonDefaults.buttonColors(
-          containerColor = VlcOrange,
-          contentColor = OnPrimaryBlack
+          containerColor = palette.accent,
+          contentColor = palette.onAccent
         ),
         modifier = Modifier
           .fillMaxWidth()
@@ -1696,7 +1860,7 @@ private fun PlayerErrorOverlay(
         OutlinedButton(
           onClick = onBack,
           shape = AnimePlayRoleShapes.Button,
-          border = BorderStroke(1.dp, ObsidianBorder),
+          border = BorderStroke(1.dp, palette.border),
           modifier = Modifier.height(48.dp)
         ) {
           Text(
@@ -1707,7 +1871,7 @@ private fun PlayerErrorOverlay(
         OutlinedButton(
           onClick = onRetry,
           shape = AnimePlayRoleShapes.Button,
-          border = BorderStroke(1.dp, ObsidianBorder),
+          border = BorderStroke(1.dp, palette.border),
           modifier = Modifier.height(48.dp)
         ) {
           Text(text = stringResource(R.string.action_retry), color = TextPrimary)

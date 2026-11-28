@@ -472,4 +472,121 @@
     <string name="cd_episode_play">Putar episode %1$d</string>
     <string name="cd_brightness_icon">Ikon kecerahan</string>
     <string name="cd_volume_icon">Ikon volume</string>
+
+    <!-- Pengaturan terstruktur & kategori -->
+    <string name="settings_search_hint">Cari pengaturan…</string>
+    <string name="settings_search_empty">Tidak ada pengaturan yang cocok.</string>
+    <string name="settings_cat_library">Perpustakaan</string>
+    <string name="settings_cat_appearance">Tampilan</string>
+    <string name="settings_cat_player">Pemutar</string>
+    <string name="settings_cat_video">Video</string>
+    <string name="settings_cat_audio">Audio</string>
+    <string name="settings_cat_subtitle">Subtitle</string>
+    <string name="settings_cat_advanced">Lanjutan</string>
+    <string name="settings_cat_storage">Penyimpanan</string>
+    <string name="settings_cat_account">Akun</string>
+    <string name="settings_cat_about">Tentang</string>
+
+    <!-- Tampilan -->
+    <string name="settings_appearance_preview_title">Pratinjau tampilan</string>
+    <string name="settings_appearance_preview_sub">Episode 12 • 14:20</string>
+    <string name="settings_appearance_preview_cta">Putar</string>
+    <string name="settings_theme_mode">Mode tema</string>
+    <string name="settings_theme_dark">Gelap</string>
+    <string name="settings_theme_amoled">AMOLED</string>
+    <string name="settings_accent_color">Warna aksen</string>
+    <string name="settings_accent_custom_hex">Warna kustom (Hex #RRGGBB)</string>
+    <string name="settings_accent_hex_invalid">Format harus 6 digit hex, misalnya #FF8800</string>
+    <string name="settings_accent_apply">Terapkan</string>
+    <string name="settings_header_tint">Warna latar detail dari sampul</string>
+    <string name="settings_header_tint_desc">Sesuaikan nuansa bagian atas layar detail dengan warna poster anime.</string>
+    <string name="settings_grid_columns">Jumlah kolom poster</string>
+    <string name="settings_grid_2">2 kolom</string>
+    <string name="settings_grid_3">3 kolom</string>
+    <string name="settings_text_size">Ukuran teks aplikasi</string>
+    <string name="settings_text_size_small">Kecil</string>
+    <string name="settings_text_size_normal">Normal</string>
+    <string name="settings_text_size_large">Besar</string>
+    <string name="settings_reduce_animations">Kurangi animasi</string>
+    <string name="settings_reduce_animations_desc">Nonaktifkan efek transisi dan tekan tombol untuk performa lebih ringan.</string>
+    <string name="settings_appearance_reset">Kembalikan ke bawaan</string>
+    <string name="settings_appearance_reset_done">Tampilan dikembalikan ke setelan bawaan.</string>
+
+    <!-- Lompat cepat, gestur, resume & kecepatan -->
+    <string name="settings_rewind_seconds">Mundur cepat</string>
+    <string name="settings_forward_seconds">Maju cepat</string>
+    <string name="settings_long_jump_seconds">Lompat panjang (tekan lama)</string>
+    <string name="settings_long_jump_helper">Berlaku saat menekan lama tombol mundur atau maju di pemutar.</string>
+    <string name="settings_jump_input_label">Detik (1–300)</string>
+    <string name="settings_swipe_sensitivity">Sensitivitas geser cari waktu</string>
+    <string name="settings_sensitivity_low">Rendah</string>
+    <string name="settings_sensitivity_normal">Normal</string>
+    <string name="settings_sensitivity_high">Tinggi</string>
+    <string name="settings_resume_behavior">Perilaku lanjutkan tontonan</string>
+    <string name="settings_resume_auto">Otomatis</string>
+    <string name="settings_resume_ask">Tanya dulu</string>
+    <string name="settings_resume_restart">Mulai dari awal</string>
+    <string name="settings_show_remaining_time">Tampilkan sisa waktu di bilah</string>
+    <string name="settings_show_remaining_time_desc">Menampilkan hitung mundur sisa durasi (-MM:SS) alih-alih durasi total.</string>
+    <string name="settings_remember_speed">Simpan kecepatan putar</string>
+    <string name="settings_remember_speed_global">Global (semua anime)</string>
+    <string name="settings_remember_speed_per_anime">Per anime</string>
+
+    <!-- Opsi VLC Video, Audio & Subtitle -->
+    <string name="settings_video_performance">Performa video</string>
+    <string name="settings_perf_balanced">Seimbang</string>
+    <string name="settings_perf_power_saver">Hemat daya</string>
+    <string name="settings_perf_fast">Cepat (lewati frame lambat)</string>
+    <string name="settings_auto_rotate_lock">Kunci rotasi otomatis</string>
+    <string name="settings_auto_rotate_lock_desc">Tahan orientasi layar pemutar agar tidak ikut berputar.</string>
+    <string name="settings_audio_output">Output audio</string>
+    <string name="settings_audio_output_auto">Otomatis</string>
+    <string name="settings_audio_output_opensles">OpenSL ES</string>
+    <string name="settings_audio_output_audiotrack">AudioTrack</string>
+    <string name="settings_preferred_sub_lang">Bahasa subtitle prioritas</string>
+    <string name="settings_subtitle_encoding">Pengkodean teks subtitle</string>
+    <string name="settings_sub_encoding_auto">Otomatis</string>
+    <string name="settings_subtitle_bold">Teks subtitle tebal</string>
+    <string name="settings_subtitle_outline">Garis tepi teks subtitle</string>
+    <string name="settings_subtitle_margin">Margin bawah subtitle: %1$d dp</string>
+    <string name="settings_subtitle_preview_line">Contoh dialog subtitle anime di layar.</string>
+
+    <!-- Bab video & dialog lanjutkan -->
+    <string name="player_chapters_title">Daftar bab (Chapter)</string>
+    <string name="player_chapters_button">Daftar bab (%1$d)</string>
+    <string name="player_chapters_short">Bab</string>
+    <string name="player_chapter_prev">Bab sebelumnya</string>
+    <string name="player_chapter_next">Bab berikutnya</string>
+    <string name="player_chapter_default">Bab %1$d</string>
+    <string name="player_resume_prompt_title">Lanjutkan menonton?</string>
+    <string name="player_resume_prompt_body">Kamu terakhir menonton episode ini di posisi %1$s.</string>
+    <string name="player_resume_prompt_continue">Lanjut dari %1$s</string>
+    <string name="player_resume_prompt_restart">Putar dari awal</string>
+
+    <!-- Akun MyAnimeList & Penyimpanan & Tentang -->
+    <string name="settings_mal_account_title">Akun MyAnimeList (API v2)</string>
+    <string name="settings_mal_client_id_label">Client ID aplikasi MyAnimeList</string>
+    <string name="settings_mal_client_id_helper">Daftarkan aplikasi tipe Android/Other di MyAnimeList dengan Redirect URI: aniplay://mal-callback</string>
+    <string name="settings_mal_login_browser">Masuk melalui browser</string>
+    <string name="settings_mal_authorizing">Menunggu konfirmasi browser…</string>
+    <string name="settings_mal_logged_in_as">Masuk sebagai %1$s</string>
+    <string name="settings_mal_sync_now">Sinkronkan sekarang</string>
+    <string name="settings_mal_syncing">Menyinkronkan…</string>
+    <string name="settings_mal_logout">Keluar</string>
+    <string name="settings_mal_queue_pending">%1$d perubahan menunggu koneksi</string>
+    <string name="settings_mal_last_sync">Terakhir sinkron: %1$s</string>
+    <string name="settings_mal_never_synced">Belum pernah disinkronkan</string>
+    <string name="settings_storage_cache_size">Ukuran cache thumbnail: %1$s</string>
+    <string name="settings_clear_cache_confirm_title">Bersihkan cache thumbnail?</string>
+    <string name="settings_clear_cache_confirm_body">Thumbnail akan dibuat ulang saat Anda membuka daftar episode.</string>
+    <string name="settings_summary_folders_count">%1$d folder aktif</string>
+    <string name="settings_summary_no_folders">Belum ada folder</string>
+    <string name="settings_about_version">Versi aplikasi</string>
+    <string name="settings_about_engine">Mesin pemutar</string>
+    <string name="settings_about_engine_value">libVLC 3.6.5</string>
+    <string name="settings_about_storage_model">Penyimpanan offline + sinkronisasi opsional</string>
+    <string name="detail_mal_sync_button">Sinkron MAL</string>
+    <string name="detail_user_score_badge">Skorku %1$d/10</string>
+    <string name="mal_remote_progress_label">MAL: %1$d ep</string>
+    <string name="mal_sync_now_button">Sinkronkan ke MyAnimeList</string>
 </resources>

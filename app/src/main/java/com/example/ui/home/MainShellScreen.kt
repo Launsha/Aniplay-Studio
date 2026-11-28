@@ -70,12 +70,9 @@ import com.example.R
 import com.example.ui.guide.WelcomeOnboardingScreen
 import com.example.ui.settings.SettingsContent
 import com.example.ui.theme.AnimePlayRoleShapes
-import com.example.ui.theme.ObsidianBackground
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.OnPrimaryBlack
+import com.example.ui.theme.LocalAnimePlayPalette
 import com.example.ui.theme.SecondaryGray
 import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.VlcOrange
 
 enum class MainTab(
   val titleRes: Int,
@@ -98,6 +95,7 @@ fun MainShellScreen(
   viewModel: HomeViewModel = hiltViewModel()
 ) {
   val state by viewModel.uiState.collectAsStateWithLifecycle()
+  val palette = LocalAnimePlayPalette.current
   var currentTab by rememberSaveable { mutableStateOf(MainTab.BERANDA) }
 
   LaunchedEffect(state.settingsLoaded, state.hasCompletedOnboarding) {
@@ -133,12 +131,12 @@ fun MainShellScreen(
     val useNavigationRail = maxWidth >= 600.dp
 
     Scaffold(
-      containerColor = ObsidianBackground,
+      containerColor = palette.background,
       contentWindowInsets = WindowInsets.statusBars,
       topBar = {
         TopAppBar(
           colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = ObsidianBackground,
+            containerColor = palette.background,
             titleContentColor = TextPrimary
           ),
           title = {
@@ -193,7 +191,7 @@ fun MainShellScreen(
       bottomBar = {
         if (!useNavigationRail) {
           NavigationBar(
-            containerColor = ObsidianSurface,
+            containerColor = palette.surface,
             contentColor = TextPrimary,
             tonalElevation = 0.dp,
             windowInsets = WindowInsets.navigationBars
@@ -216,9 +214,9 @@ fun MainShellScreen(
                   )
                 },
                 colors = NavigationBarItemDefaults.colors(
-                  selectedIconColor = OnPrimaryBlack,
-                  selectedTextColor = VlcOrange,
-                  indicatorColor = VlcOrange,
+                  selectedIconColor = palette.onAccent,
+                  selectedTextColor = palette.accent,
+                  indicatorColor = palette.accent,
                   unselectedIconColor = SecondaryGray,
                   unselectedTextColor = SecondaryGray
                 ),
@@ -236,7 +234,7 @@ fun MainShellScreen(
       ) {
         if (useNavigationRail) {
           NavigationRail(
-            containerColor = ObsidianSurface,
+            containerColor = palette.surface,
             modifier = Modifier
               .fillMaxHeight()
               .windowInsetsPadding(WindowInsets.navigationBars)
@@ -259,9 +257,9 @@ fun MainShellScreen(
                   )
                 },
                 colors = NavigationRailItemDefaults.colors(
-                  selectedIconColor = OnPrimaryBlack,
-                  selectedTextColor = VlcOrange,
-                  indicatorColor = VlcOrange,
+                  selectedIconColor = palette.onAccent,
+                  selectedTextColor = palette.accent,
+                  indicatorColor = palette.accent,
                   unselectedIconColor = SecondaryGray,
                   unselectedTextColor = SecondaryGray
                 ),
@@ -274,8 +272,8 @@ fun MainShellScreen(
         Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
           if (state.isScanning) {
             LinearProgressIndicator(
-              color = VlcOrange,
-              trackColor = ObsidianSurface,
+              color = palette.accent,
+              trackColor = palette.surface,
               modifier = Modifier
                 .fillMaxWidth()
                 .height(3.dp)
@@ -350,9 +348,10 @@ private fun MilestoneCelebrationDialog(
   milestone: MilestoneInfo,
   onDismiss: () -> Unit
 ) {
+  val palette = LocalAnimePlayPalette.current
   AlertDialog(
     onDismissRequest = onDismiss,
-    containerColor = ObsidianSurface,
+    containerColor = palette.surface,
     shape = AnimePlayRoleShapes.Dialog,
     title = {
       Column(
@@ -402,8 +401,8 @@ private fun MilestoneCelebrationDialog(
         onClick = onDismiss,
         shape = AnimePlayRoleShapes.Button,
         colors = ButtonDefaults.buttonColors(
-          containerColor = TextPrimary,
-          contentColor = OnPrimaryBlack
+          containerColor = palette.accent,
+          contentColor = palette.onAccent
         ),
         modifier = Modifier
           .fillMaxWidth()

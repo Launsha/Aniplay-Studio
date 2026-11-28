@@ -90,6 +90,33 @@ interface AnimeDao {
   @Query("UPDATE anime SET malLookupDone = :done WHERE id = :animeId")
   suspend fun setMalLookupDone(animeId: Long, done: Boolean)
 
+  @Query("UPDATE anime SET playbackSpeed = :speed WHERE id = :animeId")
+  suspend fun updatePlaybackSpeed(animeId: Long, speed: Float?)
+
+  @Query("UPDATE anime SET malLastSyncedHash = :hash WHERE id = :animeId")
+  suspend fun updateMalLastSyncedHash(animeId: Long, hash: String)
+
+  @Query(
+    """
+    UPDATE anime
+    SET malStatus = :malStatus,
+        malUserScore = :malUserScore,
+        malEpisodesWatched = :malEpisodesWatched,
+        malLastSyncedHash = :malLastSyncedHash
+    WHERE id = :animeId
+    """
+  )
+  suspend fun updateMalImportedState(
+    animeId: Long,
+    malStatus: String,
+    malUserScore: Int?,
+    malEpisodesWatched: Int?,
+    malLastSyncedHash: String
+  )
+
+  @Query("SELECT * FROM anime WHERE malId = :malId LIMIT 1")
+  suspend fun getByMalId(malId: Int): AnimeEntity?
+
   @Query("DELETE FROM anime WHERE id NOT IN (SELECT DISTINCT animeId FROM episodes)")
   suspend fun deleteEmptyAnime()
 }

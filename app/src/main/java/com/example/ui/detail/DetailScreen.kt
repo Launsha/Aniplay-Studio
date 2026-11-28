@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -93,18 +94,13 @@ import com.example.data.local.entity.AnimeEntity
 import com.example.data.local.entity.EpisodeEntity
 import com.example.data.local.entity.PlaylistSummary
 import com.example.data.remote.MalAnimeCandidate
+import com.example.data.repository.MalSyncUiState
 import com.example.ui.components.VideoThumbnail
 import com.example.ui.components.rememberClampedDominantColor
 import com.example.ui.theme.AnimePlayRoleShapes
-import com.example.ui.theme.ObsidianBackground
-import com.example.ui.theme.ObsidianBorder
-import com.example.ui.theme.ObsidianDivider
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.ObsidianSurfaceElevated
-import com.example.ui.theme.OnPrimaryBlack
+import com.example.ui.theme.LocalAnimePlayPalette
 import com.example.ui.theme.SecondaryGray
 import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.VlcOrange
 import com.example.util.TimeFormatters
 import com.example.util.scaleOnPress
 import kotlinx.coroutines.launch
@@ -129,14 +125,16 @@ fun DetailScreen(
     viewModel.consumeIntroOutroMessage()
   }
 
+  val palette = LocalAnimePlayPalette.current
   val anime = state.anime
-  val headerTint = rememberClampedDominantColor(
-    imageUri = anime?.effectiveCoverUri,
-    fallbackColor = ObsidianSurface
+  val extractedTint = rememberClampedDominantColor(
+    imageUri = if (state.headerTintFromPoster) anime?.effectiveCoverUri else null,
+    fallbackColor = palette.surface
   )
+  val headerTint = if (state.headerTintFromPoster) extractedTint else palette.surface
 
   Scaffold(
-    containerColor = ObsidianBackground,
+    containerColor = palette.background,
     contentWindowInsets = WindowInsets(0)
   ) { innerPadding ->
     LazyColumn(
@@ -191,7 +189,7 @@ fun DetailScreen(
                   contentDescription = stringResource(
                     if (anime.isFavorite) R.string.detail_favorite_remove else R.string.detail_favorite_add
                   ),
-                  tint = if (anime.isFavorite) VlcOrange else TextPrimary
+                  tint = if (anime.isFavorite) palette.accent else TextPrimary
                 )
               }
             }
@@ -252,6 +250,31 @@ fun DetailScreen(
                   horizontalArrangement = Arrangement.spacedBy(8.dp),
                   verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                  val headerStatusLabel = when (item.malStatus) {
+                    "completed" -> stringResource(R.string.mal_status_completed)
+                    "on_hold" -> stringResource(R.string.mal_status_on_hold)
+                    "dropped" -> stringResource(R.string.mal_status_dropped)
+                    "plan_to_watch" -> stringResource(R.string.mal_status_plan)
+                    else -> stringResource(R.string.mal_status_watching)
+                  }
+                  Text(
+                    text = headerStatusLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextPrimary,
+                    modifier = Modifier
+                      .background(Color.Black.copy(alpha = 0.35f), AnimePlayRoleShapes.Chip)
+                      .padding(horizontal = 10.dp, vertical = 5.dp)
+                  )
+                  item.malUserScore?.let { uScore ->
+                    Text(
+                      text = stringResource(R.string.detail_user_score_badge, uScore),
+                      style = MaterialTheme.typography.labelSmall,
+                      color = palette.accent,
+                      modifier = Modifier
+                        .background(Color.Black.copy(alpha = 0.45f), AnimePlayRoleShapes.Chip)
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                  }
                   item.malScore?.let { score ->
                     Text(
                       text = stringResource(R.string.mal_score_badge, score),
@@ -307,8 +330,8 @@ fun DetailScreen(
                 onClick = { onEpisodeClick(nextEp.id, -1L) },
                 interactionSource = playInteraction,
                 colors = ButtonDefaults.buttonColors(
-                  containerColor = VlcOrange,
-                  contentColor = OnPrimaryBlack
+                  containerColor = palette.accent,
+                  contentColor = palette.onAccent
                 ),
                 shape = AnimePlayRoleShapes.Button,
                 modifier = Modifier
@@ -358,7 +381,7 @@ fun DetailScreen(
                   onClick = { viewModel.scanAllEpisodesIntroOutro() },
                   enabled = !state.isScanningIntroOutro,
                   shape = AnimePlayRoleShapes.Button,
-                  border = BorderStroke(1.dp, ObsidianBorder),
+                  border = BorderStroke(1.dp, palette.border),
                   contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                   modifier = Modifier
                     .weight(1.35f)
@@ -367,7 +390,7 @@ fun DetailScreen(
                 ) {
                   if (state.isScanningIntroOutro) {
                     CircularProgressIndicator(
-                      color = VlcOrange,
+                      color = palette.accent,
                       strokeWidth = 2.dp,
                       modifier = Modifier.size(16.dp)
                     )
@@ -392,7 +415,7 @@ fun DetailScreen(
                 OutlinedButton(
                   onClick = { showPlaylistDialog = true },
                   shape = AnimePlayRoleShapes.Button,
-                  border = BorderStroke(1.dp, ObsidianBorder),
+                  border = BorderStroke(1.dp, palette.border),
                   contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                   modifier = Modifier
                     .weight(0.95f)
@@ -424,7 +447,7 @@ fun DetailScreen(
                     context.startActivity(Intent.createChooser(intent, shareChooserTitle))
                   },
                   shape = AnimePlayRoleShapes.Button,
-                  border = BorderStroke(1.dp, ObsidianBorder),
+                  border = BorderStroke(1.dp, palette.border),
                   contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                   modifier = Modifier
                     .weight(0.85f)
@@ -451,7 +474,7 @@ fun DetailScreen(
           }
 
           if (anime != null) {
-            HorizontalDivider(color = ObsidianDivider)
+            HorizontalDivider(color = palette.divider)
 
             // Synopsis section (open layout, no box)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -489,13 +512,14 @@ fun DetailScreen(
               }
             }
 
-            HorizontalDivider(color = ObsidianDivider)
+            HorizontalDivider(color = palette.divider)
 
             // MyAnimeList Tracking section
             MalTrackingSection(
               anime = anime,
               watchedEpisodes = state.episodes.count { it.isWatched },
               totalEpisodes = state.episodes.size,
+              malSyncState = state.malSyncState,
               onSearchMalClick = {
                 showMalSearchDialog = true
                 viewModel.searchMyAnimeList(anime.title)
@@ -507,13 +531,14 @@ fun DetailScreen(
                 )
                 context.startActivity(intent)
               },
+              onSyncMal = viewModel::syncWithMal,
               onUnlinkMal = { viewModel.unlinkMal() },
               onSelectStatus = viewModel::updateMalStatus,
               onSelectUserScore = viewModel::updateMalUserScore
             )
 
             if (state.bookmarks.isNotEmpty()) {
-              HorizontalDivider(color = ObsidianDivider)
+              HorizontalDivider(color = palette.divider)
               Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                   text = stringResource(R.string.detail_bookmarks_title),
@@ -561,7 +586,7 @@ fun DetailScreen(
             }
           }
 
-          HorizontalDivider(color = ObsidianDivider)
+          HorizontalDivider(color = palette.divider)
 
           Text(
             text = stringResource(R.string.detail_episode_list_title),
@@ -639,12 +664,15 @@ private fun MalTrackingSection(
   anime: AnimeEntity,
   watchedEpisodes: Int,
   totalEpisodes: Int,
+  malSyncState: MalSyncUiState,
   onSearchMalClick: () -> Unit,
   onOpenMalWeb: (Int) -> Unit,
+  onSyncMal: () -> Unit,
   onUnlinkMal: () -> Unit,
   onSelectStatus: (String) -> Unit,
   onSelectUserScore: (Int?) -> Unit
 ) {
+  val palette = LocalAnimePlayPalette.current
   val statuses = listOf(
     "watching" to stringResource(R.string.mal_status_watching),
     "completed" to stringResource(R.string.mal_status_completed),
@@ -654,10 +682,10 @@ private fun MalTrackingSection(
   )
 
   val neutralChipColors = FilterChipDefaults.filterChipColors(
-    selectedContainerColor = TextPrimary,
-    selectedLabelColor = OnPrimaryBlack,
-    selectedLeadingIconColor = OnPrimaryBlack,
-    containerColor = ObsidianSurfaceElevated,
+    selectedContainerColor = palette.accent,
+    selectedLabelColor = palette.onAccent,
+    selectedLeadingIconColor = palette.onAccent,
+    containerColor = palette.surfaceElevated,
     labelColor = SecondaryGray,
     iconColor = SecondaryGray
   )
@@ -686,17 +714,47 @@ private fun MalTrackingSection(
           color = TextPrimary
         )
         Text(
-          text = stringResource(R.string.mal_progress_label, watchedEpisodes, totalEpisodes),
+          text = if (anime.malEpisodesWatched != null && anime.malId != null) {
+            "${stringResource(R.string.mal_progress_label, watchedEpisodes, totalEpisodes)} • ${
+              stringResource(R.string.mal_remote_progress_label, anime.malEpisodesWatched)
+            }"
+          } else {
+            stringResource(R.string.mal_progress_label, watchedEpisodes, totalEpisodes)
+          },
           style = MaterialTheme.typography.labelSmall,
           color = SecondaryGray
         )
       }
       Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (anime.malId != null) {
+          if (malSyncState.isLoggedIn) {
+            IconButton(
+              onClick = onSyncMal,
+              enabled = !malSyncState.isSyncing,
+              modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag("mal_detail_sync_button")
+            ) {
+              if (malSyncState.isSyncing) {
+                CircularProgressIndicator(
+                  color = palette.accent,
+                  strokeWidth = 2.dp,
+                  modifier = Modifier.size(18.dp)
+                )
+              } else {
+                Icon(
+                  imageVector = Icons.Rounded.Sync,
+                  contentDescription = stringResource(R.string.mal_sync_now_button),
+                  tint = palette.accent,
+                  modifier = Modifier.size(19.dp)
+                )
+              }
+            }
+          }
           OutlinedButton(
             onClick = { onOpenMalWeb(anime.malId) },
             shape = AnimePlayRoleShapes.Button,
-            border = BorderStroke(1.dp, ObsidianBorder),
+            border = BorderStroke(1.dp, palette.border),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
             modifier = Modifier.minimumInteractiveComponentSize()
           ) {
@@ -721,7 +779,7 @@ private fun MalTrackingSection(
           OutlinedButton(
             onClick = onSearchMalClick,
             shape = AnimePlayRoleShapes.Button,
-            border = BorderStroke(1.dp, ObsidianBorder),
+            border = BorderStroke(1.dp, palette.border),
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
             modifier = Modifier
               .minimumInteractiveComponentSize()
@@ -742,6 +800,14 @@ private fun MalTrackingSection(
           }
         }
       }
+    }
+
+    if (malSyncState.lastError != null && anime.malId != null && malSyncState.isLoggedIn) {
+      Text(
+        text = malSyncState.lastError,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.error
+      )
     }
 
     Text(
@@ -796,6 +862,7 @@ private fun EpisodeRowItem(
   onPlayClick: () -> Unit,
   onToggleWatched: () -> Unit
 ) {
+  val palette = LocalAnimePlayPalette.current
   val interaction = remember { MutableInteractionSource() }
   val progress = when {
     episode.isWatched -> 1f
@@ -841,21 +908,21 @@ private fun EpisodeRowItem(
             .size(30.dp)
             .align(Alignment.Center)
             .clip(CircleShape)
-            .background(ObsidianBackground.copy(alpha = 0.8f)),
+            .background(palette.background.copy(alpha = 0.8f)),
           contentAlignment = Alignment.Center
         ) {
           Icon(
             imageVector = Icons.Rounded.PlayArrow,
             contentDescription = stringResource(R.string.cd_episode_play, episode.number),
-            tint = VlcOrange,
+            tint = palette.accent,
             modifier = Modifier.size(18.dp)
           )
         }
         if (progress > 0f) {
           LinearProgressIndicator(
             progress = { progress },
-            color = VlcOrange,
-            trackColor = ObsidianSurfaceElevated,
+            color = palette.accent,
+            trackColor = palette.surfaceElevated,
             modifier = Modifier
               .align(Alignment.BottomCenter)
               .fillMaxWidth()
@@ -945,11 +1012,11 @@ private fun EpisodeRowItem(
           contentDescription = stringResource(
             if (episode.isWatched) R.string.detail_unmark_watched else R.string.detail_mark_watched
           ),
-          tint = if (episode.isWatched) VlcOrange else SecondaryGray
+          tint = if (episode.isWatched) palette.accent else SecondaryGray
         )
       }
     }
-    HorizontalDivider(color = ObsidianDivider)
+    HorizontalDivider(color = palette.divider)
   }
 }
 
@@ -960,6 +1027,7 @@ private fun EditAnimeDetailsDialog(
   onDismiss: () -> Unit,
   onSave: (title: String, coverUri: String?, synopsis: String, genre: String, releaseDate: String) -> Unit
 ) {
+  val palette = LocalAnimePlayPalette.current
   val scope = rememberCoroutineScope()
   var title by remember(anime.id) { mutableStateOf(anime.title) }
   var coverUri by remember(anime.id) { mutableStateOf(anime.customCoverUri) }
@@ -981,7 +1049,7 @@ private fun EditAnimeDetailsDialog(
 
   AlertDialog(
     onDismissRequest = onDismiss,
-    containerColor = ObsidianSurface,
+    containerColor = palette.surface,
     shape = AnimePlayRoleShapes.Dialog,
     title = {
       Text(
@@ -1019,7 +1087,7 @@ private fun EditAnimeDetailsDialog(
                 )
               },
               shape = AnimePlayRoleShapes.Button,
-              border = BorderStroke(1.dp, ObsidianBorder),
+              border = BorderStroke(1.dp, palette.border),
               modifier = Modifier.minimumInteractiveComponentSize()
             ) {
               Icon(
@@ -1093,8 +1161,8 @@ private fun EditAnimeDetailsDialog(
         onClick = { onSave(title, coverUri, synopsis, genre, releaseDate) },
         shape = AnimePlayRoleShapes.Button,
         colors = ButtonDefaults.buttonColors(
-          containerColor = TextPrimary,
-          contentColor = OnPrimaryBlack
+          containerColor = palette.accent,
+          contentColor = palette.onAccent
         )
       ) {
         Text(stringResource(R.string.action_save))
@@ -1116,11 +1184,12 @@ private fun MalSearchDialog(
   onSelectCandidate: (MalAnimeCandidate) -> Unit,
   onDismiss: () -> Unit
 ) {
+  val palette = LocalAnimePlayPalette.current
   var query by remember { mutableStateOf(initialQuery) }
 
   AlertDialog(
     onDismissRequest = onDismiss,
-    containerColor = ObsidianSurface,
+    containerColor = palette.surface,
     shape = AnimePlayRoleShapes.Dialog,
     title = {
       Text(
@@ -1153,12 +1222,12 @@ private fun MalSearchDialog(
             modifier = Modifier
               .size(48.dp)
               .clip(AnimePlayRoleShapes.Button)
-              .background(TextPrimary)
+              .background(palette.accent)
           ) {
             Icon(
               imageVector = Icons.Rounded.Search,
               contentDescription = stringResource(R.string.action_search),
-              tint = OnPrimaryBlack
+              tint = palette.onAccent
             )
           }
         }
@@ -1172,7 +1241,7 @@ private fun MalSearchDialog(
               horizontalArrangement = Arrangement.Center,
               verticalAlignment = Alignment.CenterVertically
             ) {
-              CircularProgressIndicator(color = VlcOrange, modifier = Modifier.size(22.dp))
+              CircularProgressIndicator(color = palette.accent, modifier = Modifier.size(22.dp))
               Spacer(modifier = Modifier.width(10.dp))
               Text(
                 text = stringResource(R.string.mal_searching),
@@ -1273,11 +1342,12 @@ private fun ManageAnimePlaylistDialog(
   onCreatePlaylist: (String) -> Unit,
   onDismiss: () -> Unit
 ) {
+  val palette = LocalAnimePlayPalette.current
   var newPlaylistName by remember { mutableStateOf("") }
 
   AlertDialog(
     onDismissRequest = onDismiss,
-    containerColor = ObsidianSurface,
+    containerColor = palette.surface,
     shape = AnimePlayRoleShapes.Dialog,
     title = {
       Text(
@@ -1315,8 +1385,8 @@ private fun ManageAnimePlaylistDialog(
                 checked = checked,
                 onCheckedChange = { onToggleMembership(playlist.id, it) },
                 colors = CheckboxDefaults.colors(
-                  checkedColor = VlcOrange,
-                  checkmarkColor = OnPrimaryBlack
+                  checkedColor = palette.accent,
+                  checkmarkColor = palette.onAccent
                 )
               )
               Column(modifier = Modifier.weight(1f)) {
@@ -1361,8 +1431,8 @@ private fun ManageAnimePlaylistDialog(
             enabled = newPlaylistName.isNotBlank(),
             shape = AnimePlayRoleShapes.Button,
             colors = ButtonDefaults.buttonColors(
-              containerColor = TextPrimary,
-              contentColor = OnPrimaryBlack
+              containerColor = palette.accent,
+              contentColor = palette.onAccent
             ),
             modifier = Modifier.height(48.dp)
           ) {

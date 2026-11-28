@@ -78,6 +78,7 @@ data class HomeUiState(
   val achievements: List<MilestoneInfo> = emptyList(),
   val pendingCelebration: MilestoneInfo? = null,
   val configuredFoldersLabel: String = "",
+  val posterGridColumns: Int = 2,
   val scanError: String? = null
 )
 
@@ -308,6 +309,7 @@ class HomeViewModel @Inject constructor(
       achievements = achievements,
       pendingCelebration = pendingCelebration,
       configuredFoldersLabel = foldersSummary,
+      posterGridColumns = settings.posterGridColumns,
       scanError = error
     )
   }.stateIn(

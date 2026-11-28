@@ -7,11 +7,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.data.local.dao.AnimeDao
 import com.example.data.local.dao.BookmarkDao
 import com.example.data.local.dao.EpisodeDao
+import com.example.data.local.dao.MalSyncQueueDao
 import com.example.data.local.dao.PlaylistDao
 import com.example.data.local.dao.WatchActivityDao
 import com.example.data.local.entity.AnimeEntity
 import com.example.data.local.entity.EpisodeBookmarkEntity
 import com.example.data.local.entity.EpisodeEntity
+import com.example.data.local.entity.MalSyncQueueEntity
 import com.example.data.local.entity.PlaylistAnimeCrossRef
 import com.example.data.local.entity.PlaylistEntity
 import com.example.data.local.entity.WatchActivityEntity
@@ -23,9 +25,10 @@ import com.example.data.local.entity.WatchActivityEntity
     WatchActivityEntity::class,
     EpisodeBookmarkEntity::class,
     PlaylistEntity::class,
-    PlaylistAnimeCrossRef::class
+    PlaylistAnimeCrossRef::class,
+    MalSyncQueueEntity::class
   ],
-  version = 5,
+  version = 6,
   exportSchema = false
 )
 abstract class AnimeDatabase : RoomDatabase() {
@@ -34,6 +37,7 @@ abstract class AnimeDatabase : RoomDatabase() {
   abstract fun watchActivityDao(): WatchActivityDao
   abstract fun bookmarkDao(): BookmarkDao
   abstract fun playlistDao(): PlaylistDao
+  abstract fun malSyncQueueDao(): MalSyncQueueDao
 
   companion object {
     val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -116,6 +120,28 @@ abstract class AnimeDatabase : RoomDatabase() {
       override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE episodes ADD COLUMN introOutroChecked INTEGER NOT NULL DEFAULT 0")
         db.execSQL("ALTER TABLE anime ADD COLUMN malLookupDone INTEGER NOT NULL DEFAULT 0")
+      }
+    }
+
+    val MIGRATION_5_6 = object : Migration(5, 6) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE anime ADD COLUMN playbackSpeed REAL DEFAULT NULL")
+        db.execSQL("ALTER TABLE anime ADD COLUMN malEpisodesWatched INTEGER DEFAULT NULL")
+        db.execSQL("ALTER TABLE anime ADD COLUMN malLastSyncedHash TEXT NOT NULL DEFAULT ''")
+        db.execSQL(
+          """
+          CREATE TABLE IF NOT EXISTS mal_sync_queue (
+            animeId INTEGER NOT NULL PRIMARY KEY,
+            malId INTEGER NOT NULL,
+            status TEXT NOT NULL,
+            score INTEGER,
+            numWatchedEpisodes INTEGER NOT NULL,
+            updatedAt INTEGER NOT NULL,
+            retryCount INTEGER NOT NULL DEFAULT 0,
+            lastError TEXT
+          )
+          """.trimIndent()
+        )
       }
     }
   }

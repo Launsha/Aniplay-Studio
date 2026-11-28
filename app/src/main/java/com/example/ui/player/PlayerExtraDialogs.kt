@@ -49,17 +49,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 import com.example.R
 import com.example.data.local.entity.EpisodeEntity
+import com.example.player.PlayerChapterOption
 import com.example.ui.theme.AnimePlayRoleShapes
-import com.example.ui.theme.ObsidianBorder
-import com.example.ui.theme.ObsidianDivider
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.ObsidianSurfaceElevated
-import com.example.ui.theme.OnPrimaryBlack
+import com.example.ui.theme.LocalAnimePlayPalette
 import com.example.ui.theme.SecondaryGray
 import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.VlcOrange
 import com.example.util.TimeFormatters
 
 @Composable
@@ -101,10 +98,12 @@ fun IntroOutroScannerDialog(
     else -> stringResource(R.string.intro_outro_source_none)
   }
 
+  val palette = LocalAnimePlayPalette.current
+
   AlertDialog(
     onDismissRequest = onDismiss,
     shape = AnimePlayRoleShapes.Dialog,
-    containerColor = ObsidianSurface,
+    containerColor = palette.surface,
     title = {
       Text(
         text = stringResource(R.string.intro_outro_dialog_title),
@@ -130,7 +129,7 @@ fun IntroOutroScannerDialog(
           enabled = !isScanning,
           colors = ButtonDefaults.buttonColors(
             containerColor = TextPrimary,
-            contentColor = OnPrimaryBlack
+            contentColor = Color.Black
           ),
           shape = AnimePlayRoleShapes.Button,
           modifier = Modifier
@@ -139,7 +138,7 @@ fun IntroOutroScannerDialog(
         ) {
           if (isScanning) {
             CircularProgressIndicator(
-              color = OnPrimaryBlack,
+              color = Color.Black,
               strokeWidth = 2.dp,
               modifier = Modifier.size(16.dp)
             )
@@ -160,7 +159,7 @@ fun IntroOutroScannerDialog(
           )
         }
 
-        HorizontalDivider(color = ObsidianDivider)
+        HorizontalDivider(color = palette.divider)
 
         Text(
           text = stringResource(R.string.intro_section_label),
@@ -190,7 +189,7 @@ fun IntroOutroScannerDialog(
               if (introEnd <= introStart) introEnd = introStart + 85_000L
             },
             shape = AnimePlayRoleShapes.Button,
-            border = BorderStroke(1.dp, ObsidianBorder),
+            border = BorderStroke(1.dp, palette.border),
             modifier = Modifier.weight(1f)
           ) {
             Text(stringResource(R.string.intro_mark_start), style = MaterialTheme.typography.labelSmall, color = TextPrimary)
@@ -201,14 +200,14 @@ fun IntroOutroScannerDialog(
               introEnd = currentPositionMs.coerceAtLeast(introStart + 5_000L)
             },
             shape = AnimePlayRoleShapes.Button,
-            border = BorderStroke(1.dp, ObsidianBorder),
+            border = BorderStroke(1.dp, palette.border),
             modifier = Modifier.weight(1f)
           ) {
             Text(stringResource(R.string.intro_mark_end), style = MaterialTheme.typography.labelSmall, color = TextPrimary)
           }
         }
 
-        HorizontalDivider(color = ObsidianDivider)
+        HorizontalDivider(color = palette.divider)
 
         Text(
           text = stringResource(R.string.outro_section_label),
@@ -239,7 +238,7 @@ fun IntroOutroScannerDialog(
               if (outroEnd <= outroStart) outroEnd = maxDur
             },
             shape = AnimePlayRoleShapes.Button,
-            border = BorderStroke(1.dp, ObsidianBorder),
+            border = BorderStroke(1.dp, palette.border),
             modifier = Modifier.weight(1f)
           ) {
             Text(stringResource(R.string.outro_mark_start), style = MaterialTheme.typography.labelSmall, color = TextPrimary)
@@ -250,7 +249,7 @@ fun IntroOutroScannerDialog(
               outroEnd = currentPositionMs.coerceAtLeast(outroStart + 5_000L)
             },
             shape = AnimePlayRoleShapes.Button,
-            border = BorderStroke(1.dp, ObsidianBorder),
+            border = BorderStroke(1.dp, palette.border),
             modifier = Modifier.weight(1f)
           ) {
             Text(stringResource(R.string.outro_mark_end), style = MaterialTheme.typography.labelSmall, color = TextPrimary)
@@ -266,7 +265,7 @@ fun IntroOutroScannerDialog(
           Checkbox(
             checked = applyToAll,
             onCheckedChange = { applyToAll = it },
-            colors = CheckboxDefaults.colors(checkedColor = VlcOrange, checkmarkColor = OnPrimaryBlack)
+            colors = CheckboxDefaults.colors(checkedColor = palette.accent, checkmarkColor = palette.onAccent)
           )
           Text(
             text = stringResource(R.string.intro_outro_apply_all),
@@ -296,7 +295,7 @@ fun IntroOutroScannerDialog(
           onDismiss()
         },
         shape = AnimePlayRoleShapes.Button,
-        colors = ButtonDefaults.buttonColors(containerColor = TextPrimary, contentColor = OnPrimaryBlack)
+        colors = ButtonDefaults.buttonColors(containerColor = TextPrimary, contentColor = Color.Black)
       ) {
         Text(stringResource(R.string.action_save))
       }
@@ -319,6 +318,7 @@ fun JumpToTimeDialog(
   onJump: (Long) -> Unit,
   onDismiss: () -> Unit
 ) {
+  val palette = LocalAnimePlayPalette.current
   val curMin = (currentPositionMs / 60_000L).toInt()
   val curSec = ((currentPositionMs / 1000L) % 60L).toInt()
   var minText by remember { mutableStateOf(curMin.toString()) }
@@ -327,7 +327,7 @@ fun JumpToTimeDialog(
   AlertDialog(
     onDismissRequest = onDismiss,
     shape = AnimePlayRoleShapes.Dialog,
-    containerColor = ObsidianSurface,
+    containerColor = palette.surface,
     icon = { Icon(Icons.Rounded.Schedule, contentDescription = null, tint = TextPrimary) },
     title = { Text(stringResource(R.string.player_jump_to_time), style = MaterialTheme.typography.titleLarge) },
     text = {
@@ -366,7 +366,7 @@ fun JumpToTimeDialog(
           onDismiss()
         },
         shape = AnimePlayRoleShapes.Button,
-        colors = ButtonDefaults.buttonColors(containerColor = TextPrimary, contentColor = OnPrimaryBlack)
+        colors = ButtonDefaults.buttonColors(containerColor = TextPrimary, contentColor = Color.Black)
       ) {
         Text(stringResource(R.string.player_jump_go))
       }
@@ -393,10 +393,11 @@ fun MediaInfoDialog(
   durationMs: Long,
   onDismiss: () -> Unit
 ) {
+  val palette = LocalAnimePlayPalette.current
   AlertDialog(
     onDismissRequest = onDismiss,
     shape = AnimePlayRoleShapes.Dialog,
-    containerColor = ObsidianSurface,
+    containerColor = palette.surface,
     icon = { Icon(Icons.Rounded.Info, contentDescription = null, tint = TextPrimary) },
     title = { Text(stringResource(R.string.player_media_info), style = MaterialTheme.typography.titleLarge) },
     text = {
@@ -443,10 +444,11 @@ fun PlayerEpisodeQueueDialog(
   onSelectEpisode: (EpisodeEntity) -> Unit,
   onDismiss: () -> Unit
 ) {
+  val palette = LocalAnimePlayPalette.current
   AlertDialog(
     onDismissRequest = onDismiss,
     shape = AnimePlayRoleShapes.Dialog,
-    containerColor = ObsidianSurface,
+    containerColor = palette.surface,
     title = { Text(stringResource(R.string.player_queue_title), style = MaterialTheme.typography.titleLarge) },
     text = {
       Column(
@@ -459,9 +461,9 @@ fun PlayerEpisodeQueueDialog(
         episodes.forEach { ep ->
           val isCurrent = ep.id == currentEpisodeId
           Surface(
-            color = if (isCurrent) ObsidianSurfaceElevated else ObsidianSurface,
+            color = if (isCurrent) palette.surfaceElevated else palette.surface,
             shape = RoundedCornerShape(12.dp),
-            border = if (isCurrent) BorderStroke(1.dp, ObsidianBorder) else null,
+            border = if (isCurrent) BorderStroke(1.dp, palette.border) else null,
             modifier = Modifier
               .fillMaxWidth()
               .clip(RoundedCornerShape(12.dp))
@@ -478,7 +480,7 @@ fun PlayerEpisodeQueueDialog(
               Icon(
                 imageVector = if (ep.isWatched) Icons.Rounded.CheckCircle else Icons.Rounded.PlayArrow,
                 contentDescription = null,
-                tint = if (isCurrent || ep.isWatched) VlcOrange else SecondaryGray,
+                tint = if (isCurrent || ep.isWatched) palette.accent else SecondaryGray,
                 modifier = Modifier.size(18.dp)
               )
               Column(modifier = Modifier.weight(1f)) {
@@ -513,6 +515,125 @@ fun PlayerEpisodeQueueDialog(
         shape = AnimePlayRoleShapes.Button
       ) {
         Text(stringResource(R.string.action_close), color = SecondaryGray)
+      }
+    }
+  )
+}
+
+@Composable
+fun ChapterListDialog(
+  chapters: List<PlayerChapterOption>,
+  currentChapterIndex: Int,
+  onSelectChapter: (Int) -> Unit,
+  onDismiss: () -> Unit
+) {
+  val palette = LocalAnimePlayPalette.current
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    shape = AnimePlayRoleShapes.Dialog,
+    containerColor = palette.surface,
+    title = { Text(stringResource(R.string.player_chapters_title), style = MaterialTheme.typography.titleLarge) },
+    text = {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .heightIn(max = 360.dp)
+          .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+      ) {
+        chapters.forEach { chapter ->
+          val isCurrent = chapter.index == currentChapterIndex
+          Surface(
+            color = if (isCurrent) palette.surfaceElevated else palette.surface,
+            shape = RoundedCornerShape(12.dp),
+            border = if (isCurrent) BorderStroke(1.dp, palette.border) else null,
+            modifier = Modifier
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(12.dp))
+              .clickable {
+                onSelectChapter(chapter.index)
+                onDismiss()
+              }
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.PlayArrow,
+                contentDescription = null,
+                tint = if (isCurrent) palette.accent else SecondaryGray,
+                modifier = Modifier.size(18.dp)
+              )
+              Text(
+                text = chapter.title,
+                style = MaterialTheme.typography.bodySmall,
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+              )
+              Text(
+                text = TimeFormatters.formatDuration(chapter.timeOffsetMs),
+                style = MaterialTheme.typography.labelSmall,
+                color = SecondaryGray
+              )
+            }
+          }
+        }
+      }
+    },
+    confirmButton = {
+      TextButton(onClick = onDismiss, shape = AnimePlayRoleShapes.Button) {
+        Text(stringResource(R.string.action_close), color = SecondaryGray)
+      }
+    }
+  )
+}
+
+@Composable
+fun ResumePromptDialog(
+  savedPositionMs: Long,
+  onResume: () -> Unit,
+  onRestart: () -> Unit
+) {
+  val palette = LocalAnimePlayPalette.current
+  AlertDialog(
+    onDismissRequest = onRestart,
+    shape = AnimePlayRoleShapes.Dialog,
+    containerColor = palette.surface,
+    title = {
+      Text(
+        text = stringResource(R.string.player_resume_prompt_title),
+        style = MaterialTheme.typography.titleLarge
+      )
+    },
+    text = {
+      Text(
+        text = stringResource(
+          R.string.player_resume_prompt_body,
+          TimeFormatters.formatDuration(savedPositionMs)
+        ),
+        style = MaterialTheme.typography.bodyMedium,
+        color = SecondaryGray
+      )
+    },
+    confirmButton = {
+      Button(
+        onClick = onResume,
+        shape = AnimePlayRoleShapes.Button,
+        colors = ButtonDefaults.buttonColors(
+          containerColor = palette.accent,
+          contentColor = palette.onAccent
+        )
+      ) {
+        Text(stringResource(R.string.player_resume_prompt_continue, TimeFormatters.formatDuration(savedPositionMs)))
+      }
+    },
+    dismissButton = {
+      TextButton(onClick = onRestart, shape = AnimePlayRoleShapes.Button) {
+        Text(stringResource(R.string.player_resume_prompt_restart), color = TextPrimary)
       }
     }
   )

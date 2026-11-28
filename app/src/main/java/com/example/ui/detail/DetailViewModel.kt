@@ -11,8 +11,12 @@ import com.example.data.local.entity.AnimeEntity
 import com.example.data.local.entity.EpisodeBookmarkEntity
 import com.example.data.local.entity.EpisodeEntity
 import com.example.data.local.entity.PlaylistSummary
+import com.example.data.preferences.AppSettings
+import com.example.data.preferences.AppSettingsDataStore
 import com.example.data.remote.MalAnimeCandidate
 import com.example.data.repository.AnimeRepository
+import com.example.data.repository.MalSyncRepository
+import com.example.data.repository.MalSyncUiState
 import com.example.ui.navigation.DetailRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -44,14 +48,18 @@ data class DetailUiState(
   val isScanningIntroOutro: Boolean = false,
   val introOutroStatusMessage: String? = null,
   val nextToPlayEpisode: EpisodeEntity? = null,
-  val malSearch: MalSearchUiState = MalSearchUiState()
+  val malSearch: MalSearchUiState = MalSearchUiState(),
+  val headerTintFromPoster: Boolean = true,
+  val malSyncState: MalSyncUiState = MalSyncUiState()
 )
 
 @HiltViewModel
 class DetailViewModel @Inject constructor(
   savedStateHandle: SavedStateHandle,
   @ApplicationContext private val context: Context,
-  private val repository: AnimeRepository
+  private val repository: AnimeRepository,
+  private val settingsDataStore: AppSettingsDataStore,
+  private val malSyncRepository: MalSyncRepository
 ) : ViewModel() {
 
   private val route: DetailRoute = savedStateHandle.toRoute()
@@ -67,7 +75,9 @@ class DetailViewModel @Inject constructor(
     repository.observePlaylistIdsForAnime(route.animeId),
     malSearchState,
     isScanningIntroOutro,
-    introOutroStatusMessage
+    introOutroStatusMessage,
+    settingsDataStore.settingsFlow,
+    malSyncRepository.syncState
   ) { values ->
     val anime = values[0] as AnimeEntity?
     @Suppress("UNCHECKED_CAST")
@@ -81,6 +91,8 @@ class DetailViewModel @Inject constructor(
     val malSearch = values[5] as MalSearchUiState
     val scanningIntroOutro = values[6] as Boolean
     val statusMsg = values[7] as String?
+    val settings = values[8] as AppSettings
+    val malSync = values[9] as MalSyncUiState
 
     val resumeCandidate = episodes
       .filter { it.lastPositionMs > 0L && !it.isWatched }
@@ -97,7 +109,9 @@ class DetailViewModel @Inject constructor(
       isScanningIntroOutro = scanningIntroOutro,
       introOutroStatusMessage = statusMsg,
       nextToPlayEpisode = resumeCandidate,
-      malSearch = malSearch
+      malSearch = malSearch,
+      headerTintFromPoster = settings.headerTintFromPoster,
+      malSyncState = malSync
     )
   }.stateIn(
     scope = viewModelScope,
@@ -249,6 +263,16 @@ class DetailViewModel @Inject constructor(
         malStatus = anime.malStatus,
         malUserScore = anime.malUserScore
       )
+    }
+  }
+
+  fun syncWithMal() {
+    val anime = uiState.value.anime ?: return
+    viewModelScope.launch {
+      if (anime.malId != null) {
+        malSyncRepository.pushAnimeState(anime.id)
+      }
+      malSyncRepository.syncNow()
     }
   }
 }

@@ -50,13 +50,9 @@ import com.example.data.local.entity.AnimeWithStats
 import com.example.data.local.entity.EpisodeWithAnime
 import com.example.ui.components.VideoThumbnail
 import com.example.ui.theme.AnimePlayRoleShapes
-import com.example.ui.theme.ObsidianBorder
-import com.example.ui.theme.ObsidianDivider
-import com.example.ui.theme.ObsidianSurfaceElevated
-import com.example.ui.theme.OnPrimaryBlack
+import com.example.ui.theme.LocalAnimePlayPalette
 import com.example.ui.theme.SecondaryGray
 import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.VlcOrange
 import com.example.util.TimeFormatters
 import com.example.util.scaleOnPress
 import java.util.Calendar
@@ -190,7 +186,7 @@ fun BerandaTab(
     // 6. Quick Start & Tips
     item {
       Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        HorizontalDivider(color = ObsidianDivider)
+        HorizontalDivider(color = LocalAnimePlayPalette.current.divider)
         QuickStartGuideSection(
           onOpenGuide = onOpenGuide,
           onOpenSettings = onOpenSettingsTab,
@@ -237,7 +233,7 @@ private fun WelcomeGreetingSection(
       OutlinedButton(
         onClick = onOpenGuide,
         shape = AnimePlayRoleShapes.Button,
-        border = BorderStroke(1.dp, ObsidianBorder),
+        border = BorderStroke(1.dp, LocalAnimePlayPalette.current.border),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
         modifier = Modifier.height(40.dp)
       ) {
@@ -312,13 +308,14 @@ fun SummaryMetricsBanner(
     stringResource(R.string.home_minutes_value, mins)
   }
 
+  val palette = LocalAnimePlayPalette.current
   Column(
     modifier = Modifier
       .fillMaxWidth()
       .testTag("home_summary_banner"),
     verticalArrangement = Arrangement.spacedBy(12.dp)
   ) {
-    HorizontalDivider(color = ObsidianDivider)
+    HorizontalDivider(color = palette.divider)
     Row(
       modifier = Modifier
         .fillMaxWidth()
@@ -332,7 +329,7 @@ fun SummaryMetricsBanner(
         modifier = Modifier.weight(1.1f)
       )
       VerticalDivider(
-        color = ObsidianDivider,
+        color = palette.divider,
         modifier = Modifier.height(34.dp)
       )
       SummaryStatColumn(
@@ -341,7 +338,7 @@ fun SummaryMetricsBanner(
         modifier = Modifier.weight(1f)
       )
       VerticalDivider(
-        color = ObsidianDivider,
+        color = palette.divider,
         modifier = Modifier.height(34.dp)
       )
       SummaryStatColumn(
@@ -350,7 +347,7 @@ fun SummaryMetricsBanner(
         modifier = Modifier.weight(1f)
       )
     }
-    HorizontalDivider(color = ObsidianDivider)
+    HorizontalDivider(color = palette.divider)
   }
 }
 
@@ -386,6 +383,7 @@ private fun ContinueWatchingCard(
   item: EpisodeWithAnime,
   onClick: () -> Unit
 ) {
+  val palette = LocalAnimePlayPalette.current
   val interaction = remember { MutableInteractionSource() }
   val progress = if (item.episode.durationMs > 0L) {
     (item.episode.lastPositionMs.toFloat() / item.episode.durationMs.toFloat()).coerceIn(0f, 1f)
@@ -424,13 +422,13 @@ private fun ContinueWatchingCard(
           .size(44.dp)
           .align(Alignment.Center)
           .clip(CircleShape)
-          .background(VlcOrange),
+          .background(palette.accent),
         contentAlignment = Alignment.Center
       ) {
         Icon(
           imageVector = Icons.Rounded.PlayArrow,
           contentDescription = stringResource(R.string.player_play),
-          tint = OnPrimaryBlack,
+          tint = palette.onAccent,
           modifier = Modifier.size(26.dp)
         )
       }
@@ -448,8 +446,8 @@ private fun ContinueWatchingCard(
       )
       LinearProgressIndicator(
         progress = { progress },
-        color = VlcOrange,
-        trackColor = ObsidianSurfaceElevated,
+        color = palette.accent,
+        trackColor = palette.surfaceElevated,
         modifier = Modifier
           .align(Alignment.BottomCenter)
           .fillMaxWidth()
@@ -582,12 +580,13 @@ private fun QuickStartGuideSection(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+      val palette = LocalAnimePlayPalette.current
       val settingsInteraction = remember { MutableInteractionSource() }
       OutlinedButton(
         onClick = onOpenSettings,
         interactionSource = settingsInteraction,
         shape = AnimePlayRoleShapes.Button,
-        border = BorderStroke(1.dp, ObsidianBorder),
+        border = BorderStroke(1.dp, palette.border),
         modifier = Modifier
           .weight(1f)
           .height(48.dp)
@@ -608,8 +607,8 @@ private fun QuickStartGuideSection(
         enabled = !isScanning,
         interactionSource = refreshInteraction,
         colors = ButtonDefaults.buttonColors(
-          containerColor = TextPrimary,
-          contentColor = OnPrimaryBlack
+          containerColor = palette.accent,
+          contentColor = palette.onAccent
         ),
         shape = AnimePlayRoleShapes.Button,
         modifier = Modifier

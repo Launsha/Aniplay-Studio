@@ -47,16 +47,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.automirrored.rounded.List
+import androidx.compose.ui.graphics.Color
 import com.example.R
 import com.example.ui.theme.AnimePlayRoleShapes
-import com.example.ui.theme.ObsidianBorder
-import com.example.ui.theme.ObsidianDivider
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.ObsidianSurfaceElevated
-import com.example.ui.theme.OnPrimaryBlack
+import com.example.ui.theme.LocalAnimePlayPalette
 import com.example.ui.theme.SecondaryGray
 import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.VlcOrange
 import com.example.util.EqualizerPresets
 import kotlin.math.roundToInt
 
@@ -75,10 +72,11 @@ fun TrackSelectorDialog(
   onPickExternalSubtitle: () -> Unit,
   onDismiss: () -> Unit
 ) {
+  val palette = LocalAnimePlayPalette.current
   AlertDialog(
     onDismissRequest = onDismiss,
     shape = AnimePlayRoleShapes.Dialog,
-    containerColor = ObsidianSurface,
+    containerColor = palette.surface,
     title = {
       Text(
         text = stringResource(R.string.player_tracks_title),
@@ -128,7 +126,7 @@ fun TrackSelectorDialog(
           }
         }
 
-        HorizontalDivider(color = ObsidianDivider)
+        HorizontalDivider(color = palette.divider)
 
         Row(
           verticalAlignment = Alignment.CenterVertically,
@@ -162,7 +160,7 @@ fun TrackSelectorDialog(
             onPickExternalSubtitle()
           },
           shape = AnimePlayRoleShapes.Button,
-          border = BorderStroke(1.dp, ObsidianBorder),
+          border = BorderStroke(1.dp, palette.border),
           modifier = Modifier.fillMaxWidth()
         ) {
           Text(
@@ -189,10 +187,11 @@ private fun TrackOptionRow(
   isSelected: Boolean,
   onClick: () -> Unit
 ) {
+  val palette = LocalAnimePlayPalette.current
   Surface(
-    color = if (isSelected) ObsidianSurfaceElevated else ObsidianSurface,
+    color = if (isSelected) palette.surfaceElevated else palette.surface,
     shape = RoundedCornerShape(12.dp),
-    border = if (isSelected) BorderStroke(1.dp, ObsidianBorder) else null,
+    border = if (isSelected) BorderStroke(1.dp, palette.border) else null,
     modifier = Modifier
       .fillMaxWidth()
       .clip(RoundedCornerShape(12.dp))
@@ -212,7 +211,7 @@ private fun TrackOptionRow(
         Icon(
           imageVector = Icons.Rounded.Check,
           contentDescription = null,
-          tint = VlcOrange,
+          tint = palette.accent,
           modifier = Modifier.size(16.dp)
         )
       }
@@ -237,6 +236,7 @@ fun VlcToolsDialog(
   autoSkipOutro: Boolean,
   backgroundAudioPlay: Boolean,
   canUsePip: Boolean,
+  chaptersCount: Int = 0,
   onSelectEqPreset: (String) -> Unit,
   onChangeAudioBoost: (Int) -> Unit,
   onSelectSleepMinutes: (Int?) -> Unit,
@@ -252,6 +252,7 @@ fun VlcToolsDialog(
   onToggleAutoSkipOutro: (Boolean) -> Unit,
   onToggleBackgroundAudio: (Boolean) -> Unit,
   onOpenIntroOutroScanner: () -> Unit,
+  onOpenChapters: () -> Unit = {},
   onOpenJumpToTime: () -> Unit,
   onOpenMediaInfo: () -> Unit,
   onCaptureScreenshot: () -> Unit,
@@ -259,17 +260,18 @@ fun VlcToolsDialog(
   onEnterPip: () -> Unit,
   onDismiss: () -> Unit
 ) {
+  val palette = LocalAnimePlayPalette.current
   val chipColors = FilterChipDefaults.filterChipColors(
     selectedContainerColor = TextPrimary,
-    selectedLabelColor = OnPrimaryBlack,
-    containerColor = ObsidianSurfaceElevated,
+    selectedLabelColor = Color.Black,
+    containerColor = palette.surfaceElevated,
     labelColor = SecondaryGray
   )
 
   AlertDialog(
     onDismissRequest = onDismiss,
     shape = AnimePlayRoleShapes.Dialog,
-    containerColor = ObsidianSurface,
+    containerColor = palette.surface,
     title = {
       Text(
         text = stringResource(R.string.player_more_tools),
@@ -290,7 +292,7 @@ fun VlcToolsDialog(
             onOpenIntroOutroScanner()
           },
           shape = AnimePlayRoleShapes.Button,
-          border = BorderStroke(1.dp, ObsidianBorder),
+          border = BorderStroke(1.dp, palette.border),
           modifier = Modifier.fillMaxWidth()
         ) {
           Icon(
@@ -310,7 +312,7 @@ fun VlcToolsDialog(
             selected = autoSkipIntro,
             onClick = { onToggleAutoSkipIntro(!autoSkipIntro) },
             shape = AnimePlayRoleShapes.Chip,
-            border = FilterChipDefaults.filterChipBorder(true, autoSkipIntro, borderColor = ObsidianBorder, selectedBorderColor = TextPrimary),
+            border = FilterChipDefaults.filterChipBorder(true, autoSkipIntro, borderColor = palette.border, selectedBorderColor = TextPrimary),
             label = { Text(stringResource(R.string.settings_auto_skip_intro), style = MaterialTheme.typography.labelSmall) },
             colors = chipColors
           )
@@ -318,7 +320,7 @@ fun VlcToolsDialog(
             selected = autoSkipOutro,
             onClick = { onToggleAutoSkipOutro(!autoSkipOutro) },
             shape = AnimePlayRoleShapes.Chip,
-            border = FilterChipDefaults.filterChipBorder(true, autoSkipOutro, borderColor = ObsidianBorder, selectedBorderColor = TextPrimary),
+            border = FilterChipDefaults.filterChipBorder(true, autoSkipOutro, borderColor = palette.border, selectedBorderColor = TextPrimary),
             label = { Text(stringResource(R.string.settings_auto_skip_outro), style = MaterialTheme.typography.labelSmall) },
             colors = chipColors
           )
@@ -326,13 +328,13 @@ fun VlcToolsDialog(
             selected = backgroundAudioPlay,
             onClick = { onToggleBackgroundAudio(!backgroundAudioPlay) },
             shape = AnimePlayRoleShapes.Chip,
-            border = FilterChipDefaults.filterChipBorder(true, backgroundAudioPlay, borderColor = ObsidianBorder, selectedBorderColor = TextPrimary),
+            border = FilterChipDefaults.filterChipBorder(true, backgroundAudioPlay, borderColor = palette.border, selectedBorderColor = TextPrimary),
             label = { Text(stringResource(R.string.player_background_audio_toggle), style = MaterialTheme.typography.labelSmall) },
             colors = chipColors
           )
         }
 
-        HorizontalDivider(color = ObsidianDivider)
+        HorizontalDivider(color = palette.divider)
 
         Row(
           verticalAlignment = Alignment.CenterVertically,
@@ -348,7 +350,7 @@ fun VlcToolsDialog(
             selected = aSet,
             onClick = onSetAbPointA,
             shape = AnimePlayRoleShapes.Chip,
-            border = FilterChipDefaults.filterChipBorder(true, aSet, borderColor = ObsidianBorder, selectedBorderColor = TextPrimary),
+            border = FilterChipDefaults.filterChipBorder(true, aSet, borderColor = palette.border, selectedBorderColor = TextPrimary),
             label = { Text(stringResource(R.string.player_ab_set_a), style = MaterialTheme.typography.labelSmall) },
             colors = chipColors
           )
@@ -356,7 +358,7 @@ fun VlcToolsDialog(
             selected = bSet,
             onClick = onSetAbPointB,
             shape = AnimePlayRoleShapes.Chip,
-            border = FilterChipDefaults.filterChipBorder(true, bSet, borderColor = ObsidianBorder, selectedBorderColor = TextPrimary),
+            border = FilterChipDefaults.filterChipBorder(true, bSet, borderColor = palette.border, selectedBorderColor = TextPrimary),
             label = { Text(stringResource(R.string.player_ab_set_b), style = MaterialTheme.typography.labelSmall) },
             colors = chipColors
           )
@@ -365,7 +367,7 @@ fun VlcToolsDialog(
               selected = false,
               onClick = onClearAbRepeat,
               shape = AnimePlayRoleShapes.Chip,
-              border = FilterChipDefaults.filterChipBorder(true, false, borderColor = ObsidianBorder, selectedBorderColor = TextPrimary),
+              border = FilterChipDefaults.filterChipBorder(true, false, borderColor = palette.border, selectedBorderColor = TextPrimary),
               label = { Text(stringResource(R.string.player_ab_clear), style = MaterialTheme.typography.labelSmall) },
               colors = chipColors
             )
@@ -383,14 +385,14 @@ fun VlcToolsDialog(
               selected = selected,
               onClick = { onSelectRepeatMode(key) },
               shape = AnimePlayRoleShapes.Chip,
-              border = FilterChipDefaults.filterChipBorder(true, selected, borderColor = ObsidianBorder, selectedBorderColor = TextPrimary),
+              border = FilterChipDefaults.filterChipBorder(true, selected, borderColor = palette.border, selectedBorderColor = TextPrimary),
               label = { Text(stringResource(res), style = MaterialTheme.typography.labelSmall) },
               colors = chipColors
             )
           }
         }
 
-        HorizontalDivider(color = ObsidianDivider)
+        HorizontalDivider(color = palette.divider)
 
         Row(
           verticalAlignment = Alignment.CenterVertically,
@@ -415,7 +417,7 @@ fun VlcToolsDialog(
               selected = selected,
               onClick = { onSelectEqPreset(preset.key) },
               shape = AnimePlayRoleShapes.Chip,
-              border = FilterChipDefaults.filterChipBorder(true, selected, borderColor = ObsidianBorder, selectedBorderColor = TextPrimary),
+              border = FilterChipDefaults.filterChipBorder(true, selected, borderColor = palette.border, selectedBorderColor = TextPrimary),
               label = { Text(stringResource(preset.labelRes), style = MaterialTheme.typography.labelSmall) },
               colors = chipColors
             )
@@ -437,13 +439,13 @@ fun VlcToolsDialog(
           valueRange = 100f..200f,
           steps = 9,
           colors = SliderDefaults.colors(
-            thumbColor = VlcOrange,
-            activeTrackColor = VlcOrange,
-            inactiveTrackColor = ObsidianSurfaceElevated
+            thumbColor = palette.accent,
+            activeTrackColor = palette.accent,
+            inactiveTrackColor = palette.surfaceElevated
           )
         )
 
-        HorizontalDivider(color = ObsidianDivider)
+        HorizontalDivider(color = palette.divider)
 
         val subDelayPrefix = if (subtitleDelayMs > 0) "+" else ""
         Text(
@@ -456,7 +458,7 @@ fun VlcToolsDialog(
             selected = false,
             onClick = { onChangeSubtitleDelay(subtitleDelayMs - 50) },
             shape = AnimePlayRoleShapes.Chip,
-            border = FilterChipDefaults.filterChipBorder(true, false, borderColor = ObsidianBorder, selectedBorderColor = TextPrimary),
+            border = FilterChipDefaults.filterChipBorder(true, false, borderColor = palette.border, selectedBorderColor = TextPrimary),
             label = { Text(stringResource(R.string.player_delay_step_minus), style = MaterialTheme.typography.labelSmall) },
             colors = chipColors
           )
@@ -464,7 +466,7 @@ fun VlcToolsDialog(
             selected = false,
             onClick = { onChangeSubtitleDelay(subtitleDelayMs + 50) },
             shape = AnimePlayRoleShapes.Chip,
-            border = FilterChipDefaults.filterChipBorder(true, false, borderColor = ObsidianBorder, selectedBorderColor = TextPrimary),
+            border = FilterChipDefaults.filterChipBorder(true, false, borderColor = palette.border, selectedBorderColor = TextPrimary),
             label = { Text(stringResource(R.string.player_delay_step_plus), style = MaterialTheme.typography.labelSmall) },
             colors = chipColors
           )
@@ -472,7 +474,7 @@ fun VlcToolsDialog(
             selected = subtitleDelayMs == 0,
             onClick = { onChangeSubtitleDelay(0) },
             shape = AnimePlayRoleShapes.Chip,
-            border = FilterChipDefaults.filterChipBorder(true, subtitleDelayMs == 0, borderColor = ObsidianBorder, selectedBorderColor = TextPrimary),
+            border = FilterChipDefaults.filterChipBorder(true, subtitleDelayMs == 0, borderColor = palette.border, selectedBorderColor = TextPrimary),
             label = { Text(stringResource(R.string.player_sub_delay_reset), style = MaterialTheme.typography.labelSmall) },
             colors = chipColors
           )
@@ -489,7 +491,7 @@ fun VlcToolsDialog(
             selected = false,
             onClick = { onChangeAudioDelay(audioDelayMs - 50) },
             shape = AnimePlayRoleShapes.Chip,
-            border = FilterChipDefaults.filterChipBorder(true, false, borderColor = ObsidianBorder, selectedBorderColor = TextPrimary),
+            border = FilterChipDefaults.filterChipBorder(true, false, borderColor = palette.border, selectedBorderColor = TextPrimary),
             label = { Text(stringResource(R.string.player_delay_step_minus), style = MaterialTheme.typography.labelSmall) },
             colors = chipColors
           )
@@ -497,7 +499,7 @@ fun VlcToolsDialog(
             selected = false,
             onClick = { onChangeAudioDelay(audioDelayMs + 50) },
             shape = AnimePlayRoleShapes.Chip,
-            border = FilterChipDefaults.filterChipBorder(true, false, borderColor = ObsidianBorder, selectedBorderColor = TextPrimary),
+            border = FilterChipDefaults.filterChipBorder(true, false, borderColor = palette.border, selectedBorderColor = TextPrimary),
             label = { Text(stringResource(R.string.player_delay_step_plus), style = MaterialTheme.typography.labelSmall) },
             colors = chipColors
           )
@@ -505,7 +507,7 @@ fun VlcToolsDialog(
             selected = audioDelayMs == 0,
             onClick = { onChangeAudioDelay(0) },
             shape = AnimePlayRoleShapes.Chip,
-            border = FilterChipDefaults.filterChipBorder(true, audioDelayMs == 0, borderColor = ObsidianBorder, selectedBorderColor = TextPrimary),
+            border = FilterChipDefaults.filterChipBorder(true, audioDelayMs == 0, borderColor = palette.border, selectedBorderColor = TextPrimary),
             label = { Text(stringResource(R.string.player_sub_delay_reset), style = MaterialTheme.typography.labelSmall) },
             colors = chipColors
           )
@@ -522,13 +524,13 @@ fun VlcToolsDialog(
           valueRange = 0f..60f,
           steps = 5,
           colors = SliderDefaults.colors(
-            thumbColor = VlcOrange,
-            activeTrackColor = VlcOrange,
-            inactiveTrackColor = ObsidianSurfaceElevated
+            thumbColor = palette.accent,
+            activeTrackColor = palette.accent,
+            inactiveTrackColor = palette.surfaceElevated
           )
         )
 
-        HorizontalDivider(color = ObsidianDivider)
+        HorizontalDivider(color = palette.divider)
 
         Row(
           verticalAlignment = Alignment.CenterVertically,
@@ -552,7 +554,7 @@ fun VlcToolsDialog(
             selected = sleepOff,
             onClick = { onSelectSleepMinutes(null) },
             shape = AnimePlayRoleShapes.Chip,
-            border = FilterChipDefaults.filterChipBorder(true, sleepOff, borderColor = ObsidianBorder, selectedBorderColor = TextPrimary),
+            border = FilterChipDefaults.filterChipBorder(true, sleepOff, borderColor = palette.border, selectedBorderColor = TextPrimary),
             label = { Text(stringResource(R.string.player_sleep_off), style = MaterialTheme.typography.labelSmall) },
             colors = chipColors
           )
@@ -562,7 +564,7 @@ fun VlcToolsDialog(
               selected = selected,
               onClick = { onSelectSleepMinutes(mins) },
               shape = AnimePlayRoleShapes.Chip,
-              border = FilterChipDefaults.filterChipBorder(true, selected, borderColor = ObsidianBorder, selectedBorderColor = TextPrimary),
+              border = FilterChipDefaults.filterChipBorder(true, selected, borderColor = palette.border, selectedBorderColor = TextPrimary),
               label = {
                 Text(
                   text = stringResource(R.string.player_sleep_minutes, mins),
@@ -576,13 +578,29 @@ fun VlcToolsDialog(
             selected = sleepOnEpisodeEnd,
             onClick = onSelectSleepEndOfEpisode,
             shape = AnimePlayRoleShapes.Chip,
-            border = FilterChipDefaults.filterChipBorder(true, sleepOnEpisodeEnd, borderColor = ObsidianBorder, selectedBorderColor = TextPrimary),
+            border = FilterChipDefaults.filterChipBorder(true, sleepOnEpisodeEnd, borderColor = palette.border, selectedBorderColor = TextPrimary),
             label = { Text(stringResource(R.string.player_sleep_end_ep), style = MaterialTheme.typography.labelSmall) },
             colors = chipColors
           )
         }
 
-        HorizontalDivider(color = ObsidianDivider)
+        HorizontalDivider(color = palette.divider)
+
+        if (chaptersCount > 0) {
+          OutlinedButton(
+            onClick = {
+              onDismiss()
+              onOpenChapters()
+            },
+            shape = AnimePlayRoleShapes.Button,
+            border = BorderStroke(1.dp, palette.border),
+            modifier = Modifier.fillMaxWidth()
+          ) {
+            Icon(Icons.AutoMirrored.Rounded.List, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(stringResource(R.string.player_chapters_button, chaptersCount), color = TextPrimary)
+          }
+        }
 
         OutlinedButton(
           onClick = {
@@ -590,7 +608,7 @@ fun VlcToolsDialog(
             onDismiss()
           },
           shape = AnimePlayRoleShapes.Button,
-          border = BorderStroke(1.dp, ObsidianBorder),
+          border = BorderStroke(1.dp, palette.border),
           modifier = Modifier.fillMaxWidth()
         ) {
           Icon(Icons.Rounded.BookmarkAdd, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(18.dp))
@@ -604,7 +622,7 @@ fun VlcToolsDialog(
             onOpenJumpToTime()
           },
           shape = AnimePlayRoleShapes.Button,
-          border = BorderStroke(1.dp, ObsidianBorder),
+          border = BorderStroke(1.dp, palette.border),
           modifier = Modifier.fillMaxWidth()
         ) {
           Icon(Icons.Rounded.Schedule, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(18.dp))
@@ -618,7 +636,7 @@ fun VlcToolsDialog(
             onCaptureScreenshot()
           },
           shape = AnimePlayRoleShapes.Button,
-          border = BorderStroke(1.dp, ObsidianBorder),
+          border = BorderStroke(1.dp, palette.border),
           modifier = Modifier.fillMaxWidth()
         ) {
           Icon(Icons.Rounded.CameraAlt, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(18.dp))
@@ -632,7 +650,7 @@ fun VlcToolsDialog(
             onOpenMediaInfo()
           },
           shape = AnimePlayRoleShapes.Button,
-          border = BorderStroke(1.dp, ObsidianBorder),
+          border = BorderStroke(1.dp, palette.border),
           modifier = Modifier.fillMaxWidth()
         ) {
           Icon(Icons.Rounded.Info, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(18.dp))
@@ -647,7 +665,7 @@ fun VlcToolsDialog(
               onEnterPip()
             },
             shape = AnimePlayRoleShapes.Button,
-            border = BorderStroke(1.dp, ObsidianBorder),
+            border = BorderStroke(1.dp, palette.border),
             modifier = Modifier.fillMaxWidth()
           ) {
             Icon(

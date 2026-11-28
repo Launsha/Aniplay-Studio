@@ -13,7 +13,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import coil.request.videoFramePercent
 import com.example.R
-import com.example.ui.theme.ObsidianSurfaceElevated
+import com.example.ui.theme.LocalAnimePlayPalette
 
 @Composable
 fun VideoThumbnail(
@@ -24,8 +24,9 @@ fun VideoThumbnail(
   targetHeightPx: Int = 360
 ) {
   val context = LocalContext.current
+  val palette = LocalAnimePlayPalette.current
   Box(
-    modifier = modifier.background(ObsidianSurfaceElevated)
+    modifier = modifier.background(palette.surfaceElevated)
   ) {
     if (uri.isNullOrBlank()) {
       Image(

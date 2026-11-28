@@ -41,9 +41,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.theme.AnimePlayRoleShapes
-import com.example.ui.theme.ObsidianBackground
-import com.example.ui.theme.ObsidianBorder
-import com.example.ui.theme.ObsidianSurface
+import com.example.ui.theme.LocalAnimePlayPalette
+import com.example.ui.theme.LocalReduceAnimations
 import com.example.ui.theme.TextPrimary
 import com.example.util.TimeFormatters
 import com.example.util.scaleOnPress
@@ -65,9 +64,10 @@ fun HorizontalSwipeSeekOverlay(
   targetPositionMs: Long
 ) {
   if (deltaMs == null) return
+  val palette = LocalAnimePlayPalette.current
   Box(modifier = Modifier.fillMaxSize()) {
     Surface(
-      color = ObsidianBackground.copy(alpha = 0.9f),
+      color = palette.background.copy(alpha = 0.9f),
       shape = AnimePlayRoleShapes.Dialog,
       modifier = Modifier
         .align(Alignment.Center)
@@ -96,11 +96,12 @@ fun AbRepeatActiveBadge(
   onClear: () -> Unit
 ) {
   if (pointAMs == null || pointBMs == null) return
+  val palette = LocalAnimePlayPalette.current
   Box(modifier = Modifier.fillMaxSize()) {
     Surface(
-      color = ObsidianBackground.copy(alpha = 0.88f),
+      color = palette.background.copy(alpha = 0.88f),
       shape = AnimePlayRoleShapes.Chip,
-      border = BorderStroke(1.dp, ObsidianBorder),
+      border = BorderStroke(1.dp, palette.border),
       modifier = Modifier
         .align(Alignment.TopStart)
         .windowInsetsPadding(WindowInsets.safeDrawing)
@@ -150,12 +151,14 @@ fun FloatingSkipIntroOutroPills(
   onSkipIntro: () -> Unit,
   onSkipOutro: () -> Unit
 ) {
+  val palette = LocalAnimePlayPalette.current
+  val reduceAnimations = LocalReduceAnimations.current
   val bottomOffset = if (controlsVisible) 104.dp else 24.dp
   Box(modifier = Modifier.fillMaxSize()) {
     AnimatedVisibility(
       visible = !isScreenLocked && (inIntro || inOutro),
-      enter = fadeIn(),
-      exit = fadeOut(),
+      enter = if (reduceAnimations) androidx.compose.animation.EnterTransition.None else fadeIn(),
+      exit = if (reduceAnimations) androidx.compose.animation.ExitTransition.None else fadeOut(),
       modifier = Modifier
         .align(Alignment.BottomEnd)
         .windowInsetsPadding(WindowInsets.safeDrawing)
@@ -166,11 +169,11 @@ fun FloatingSkipIntroOutroPills(
         onClick = if (inIntro) onSkipIntro else onSkipOutro,
         interactionSource = interaction,
         colors = ButtonDefaults.buttonColors(
-          containerColor = ObsidianSurface.copy(alpha = 0.94f),
+          containerColor = palette.surface.copy(alpha = 0.94f),
           contentColor = TextPrimary
         ),
         shape = AnimePlayRoleShapes.Button,
-        border = BorderStroke(1.dp, ObsidianBorder),
+        border = BorderStroke(1.dp, palette.border),
         modifier = Modifier
           .height(48.dp)
           .scaleOnPress(interaction)

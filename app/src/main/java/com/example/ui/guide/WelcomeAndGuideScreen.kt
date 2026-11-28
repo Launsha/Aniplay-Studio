@@ -78,15 +78,9 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.scanner.MediaStoreScanner
 import com.example.ui.theme.AnimePlayRoleShapes
-import com.example.ui.theme.ObsidianBackground
-import com.example.ui.theme.ObsidianBorder
-import com.example.ui.theme.ObsidianDivider
-import com.example.ui.theme.ObsidianSurface
-import com.example.ui.theme.ObsidianSurfaceElevated
-import com.example.ui.theme.OnPrimaryBlack
+import com.example.ui.theme.LocalAnimePlayPalette
 import com.example.ui.theme.SecondaryGray
 import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.VlcOrange
 import com.example.util.scaleOnPress
 import kotlinx.coroutines.launch
 
@@ -103,6 +97,7 @@ fun WelcomeOnboardingScreen(
   onComplete: () -> Unit
 ) {
   val context = LocalContext.current
+  val palette = LocalAnimePlayPalette.current
   val scope = rememberCoroutineScope()
   val pages = remember {
     listOf(
@@ -171,7 +166,7 @@ fun WelcomeOnboardingScreen(
   }
 
   Scaffold(
-    containerColor = ObsidianBackground,
+    containerColor = palette.background,
     contentWindowInsets = WindowInsets.statusBars
   ) { innerPadding ->
     Column(
@@ -246,7 +241,7 @@ fun WelcomeOnboardingScreen(
             )
           } else {
             Surface(
-              color = ObsidianSurface,
+              color = palette.surface,
               shape = CircleShape,
               modifier = Modifier.size(112.dp)
             ) {
@@ -287,7 +282,7 @@ fun WelcomeOnboardingScreen(
               onClick = { folderPickerLauncher.launch(null) },
               interactionSource = folderInteraction,
               shape = AnimePlayRoleShapes.Button,
-              border = BorderStroke(1.dp, ObsidianBorder),
+              border = BorderStroke(1.dp, palette.border),
               modifier = Modifier
                 .fillMaxWidth()
                 .height(50.dp)
@@ -322,7 +317,7 @@ fun WelcomeOnboardingScreen(
                   },
                   interactionSource = sdInteraction,
                   shape = AnimePlayRoleShapes.Button,
-                  border = BorderStroke(1.dp, ObsidianBorder),
+                  border = BorderStroke(1.dp, palette.border),
                   modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 6.dp)
@@ -362,7 +357,7 @@ fun WelcomeOnboardingScreen(
               .height(8.dp)
               .width(if (isSelected) 26.dp else 8.dp)
               .clip(CircleShape)
-              .background(if (isSelected) VlcOrange else ObsidianSurfaceElevated)
+              .background(if (isSelected) palette.accent else palette.surfaceElevated)
           )
         }
       }
@@ -381,8 +376,8 @@ fun WelcomeOnboardingScreen(
         },
         interactionSource = ctaInteraction,
         colors = ButtonDefaults.buttonColors(
-          containerColor = TextPrimary,
-          contentColor = OnPrimaryBlack
+          containerColor = palette.accent,
+          contentColor = palette.onAccent
         ),
         shape = AnimePlayRoleShapes.Button,
         modifier = Modifier
@@ -407,13 +402,14 @@ fun UserGuideScreen(
   onBack: () -> Unit,
   onReplayWelcome: () -> Unit
 ) {
+  val palette = LocalAnimePlayPalette.current
   Scaffold(
-    containerColor = ObsidianBackground,
+    containerColor = palette.background,
     contentWindowInsets = WindowInsets.statusBars,
     topBar = {
       TopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(
-          containerColor = ObsidianBackground,
+          containerColor = palette.background,
           titleContentColor = TextPrimary
         ),
         navigationIcon = {
@@ -471,7 +467,7 @@ fun UserGuideScreen(
         }
       }
 
-      item { HorizontalDivider(color = ObsidianDivider) }
+      item { HorizontalDivider(color = palette.divider) }
 
       item {
         GuideSection(
@@ -481,7 +477,7 @@ fun UserGuideScreen(
         )
       }
 
-      item { HorizontalDivider(color = ObsidianDivider) }
+      item { HorizontalDivider(color = palette.divider) }
 
       item {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -507,7 +503,7 @@ fun UserGuideScreen(
         }
       }
 
-      item { HorizontalDivider(color = ObsidianDivider) }
+      item { HorizontalDivider(color = palette.divider) }
 
       item {
         GuideSection(
@@ -523,7 +519,7 @@ fun UserGuideScreen(
           onClick = onReplayWelcome,
           interactionSource = replayInteraction,
           shape = AnimePlayRoleShapes.Button,
-          border = BorderStroke(1.dp, ObsidianBorder),
+          border = BorderStroke(1.dp, palette.border),
           modifier = Modifier
             .fillMaxWidth()
             .height(50.dp)

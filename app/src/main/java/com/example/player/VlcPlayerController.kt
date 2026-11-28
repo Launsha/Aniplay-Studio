@@ -41,6 +41,13 @@ data class VlcMediaInfo(
   val decoderType: String = ""
 )
 
+data class PlayerChapterOption(
+  val index: Int,
+  val title: String,
+  val timeOffsetMs: Long,
+  val durationMs: Long
+)
+
 class VlcPlayerController(
   private val context: Context,
   private val contentResolver: ContentResolver
@@ -65,9 +72,16 @@ class VlcPlayerController(
   private val mainHandler = Handler(Looper.getMainLooper())
   private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
+  private var videoPerformanceMode: String = "balanced"
+  private var audioOutputMode: String = "auto"
   private var subtitleFontSizeSp: Int = 18
   private var subtitleColorPreset: String = "white"
   private var subtitleBackgroundBox: Boolean = true
+  private var subtitleEncoding: String = "auto"
+  private var subtitleBold: Boolean = false
+  private var subtitleOutline: Boolean = true
+  private var subtitleBottomMargin: Int = 16
+  private var pendingPreferredSubLang: String = "auto"
 
   private var libVLC: LibVLC? = null
   private var mediaPlayer: MediaPlayer? = null
@@ -146,6 +160,12 @@ class VlcPlayerController(
   private val _mediaInfo = MutableStateFlow(VlcMediaInfo())
   val mediaInfo: StateFlow<VlcMediaInfo> = _mediaInfo.asStateFlow()
 
+  private val _chapters = MutableStateFlow<List<PlayerChapterOption>>(emptyList())
+  val chapters: StateFlow<List<PlayerChapterOption>> = _chapters.asStateFlow()
+
+  private val _currentChapterIndex = MutableStateFlow(-1)
+  val currentChapterIndex: StateFlow<Int> = _currentChapterIndex.asStateFlow()
+
   private val _endReachedCount = MutableStateFlow(0L)
   val endReachedCount: StateFlow<Long> = _endReachedCount.asStateFlow()
 
@@ -169,14 +189,43 @@ class VlcPlayerController(
       else -> 16777215
     }
     val bgOpacity = if (subtitleBackgroundBox) 145 else 0
+    val outlineThickness = if (subtitleOutline) 3 else 0
+    val safeMargin = subtitleBottomMargin.coerceIn(0, 64)
+
     val args = arrayListOf(
       "--no-video-title-show",
       "--audio-time-stretch",
       "--sub-text-scale=$textScale",
       "--freetype-color=$freetypeColor",
-      "--freetype-background-opacity=$bgOpacity"
+      "--freetype-background-opacity=$bgOpacity",
+      "--freetype-outline-thickness=$outlineThickness",
+      "--sub-margin=$safeMargin"
     )
-    val newVlc = LibVLC(context, args)
+    if (subtitleBold) {
+      args.add("--freetype-bold")
+    }
+    if (subtitleEncoding in ALLOWED_SUBTITLE_ENCODINGS) {
+      args.add("--subsdec-encoding=$subtitleEncoding")
+    }
+    when (videoPerformanceMode) {
+      "fast" -> {
+        args.add("--avcodec-skiploopfilter=4")
+        args.add("--avcodec-fast")
+        args.add("--drop-late-frames")
+        args.add("--skip-frames")
+      }
+      "power_saver" -> {
+        args.add("--avcodec-skiploopfilter=2")
+      }
+    }
+    when (audioOutputMode) {
+      "opensles" -> args.add("--aout=opensles")
+      "audiotrack" -> args.add("--aout=android_audiotrack")
+    }
+
+    val newVlc = runCatching { LibVLC(context, args) }.getOrElse {
+      LibVLC(context, arrayListOf("--no-video-title-show", "--audio-time-stretch"))
+    }
     val newPlayer = MediaPlayer(newVlc).apply {
       setEventListener { event ->
         handleVlcEvent(event)
@@ -245,6 +294,7 @@ class VlcPlayerController(
             applyInitialSubtitlePreference()
           }
           refreshTracksInternal()
+          refreshChaptersInternal()
           refreshMediaInfoInternal()
         }
       }
@@ -266,6 +316,12 @@ class VlcPlayerController(
           if (len > 0L && _durationMs.value != len) {
             _durationMs.value = len
           }
+          if (_chapters.value.isNotEmpty()) {
+            val chIdx = runCatching { player.chapter }.getOrDefault(-1)
+            if (chIdx != _currentChapterIndex.value) {
+              _currentChapterIndex.value = chIdx
+            }
+          }
         }
       }
       MediaPlayer.Event.LengthChanged -> {
@@ -277,6 +333,7 @@ class VlcPlayerController(
         mainHandler.post {
           if (isDisposed) return@post
           applyScaleTypeInternal(currentAspectRatioMode)
+          refreshChaptersInternal()
           refreshMediaInfoInternal()
         }
       }
@@ -286,6 +343,7 @@ class VlcPlayerController(
         mainHandler.post {
           if (isDisposed) return@post
           refreshTracksInternal()
+          refreshChaptersInternal()
           refreshMediaInfoInternal()
         }
       }
@@ -310,10 +368,50 @@ class VlcPlayerController(
     backgroundBox: Boolean
   ) {
     if (isDisposed) return
-    // Store subtitle appearance before LibVLC is created once; never recreate LibVLC mid-session.
     subtitleFontSizeSp = fontSizeSp
     subtitleColorPreset = colorPreset
     subtitleBackgroundBox = backgroundBox
+  }
+
+  fun configureVlcOptions(
+    videoPerformanceMode: String,
+    audioOutputMode: String,
+    subtitleFontSizeSp: Int,
+    subtitleColorPreset: String,
+    subtitleBackgroundBox: Boolean,
+    subtitleEncoding: String,
+    subtitleBold: Boolean,
+    subtitleOutline: Boolean,
+    subtitleBottomMargin: Int,
+    preferredSubtitleLanguage: String
+  ) {
+    if (isDisposed) return
+    this.videoPerformanceMode = if (videoPerformanceMode in ALLOWED_VIDEO_PERF_MODES) {
+      videoPerformanceMode
+    } else {
+      "balanced"
+    }
+    this.audioOutputMode = if (audioOutputMode in ALLOWED_AUDIO_OUTPUT_MODES) {
+      audioOutputMode
+    } else {
+      "auto"
+    }
+    this.subtitleFontSizeSp = subtitleFontSizeSp
+    this.subtitleColorPreset = subtitleColorPreset
+    this.subtitleBackgroundBox = subtitleBackgroundBox
+    this.subtitleEncoding = if (subtitleEncoding in ALLOWED_SUBTITLE_ENCODINGS) {
+      subtitleEncoding
+    } else {
+      "auto"
+    }
+    this.subtitleBold = subtitleBold
+    this.subtitleOutline = subtitleOutline
+    this.subtitleBottomMargin = subtitleBottomMargin.coerceIn(0, 64)
+    this.pendingPreferredSubLang = if (preferredSubtitleLanguage in ALLOWED_LANG_PREFS) {
+      preferredSubtitleLanguage
+    } else {
+      "auto"
+    }
   }
 
   fun attachView(layout: VLCVideoLayout) {
@@ -426,6 +524,8 @@ class VlcPlayerController(
     _isPlaying.value = false
     _audioTracks.value = emptyList()
     _subtitleTracks.value = emptyList()
+    _chapters.value = emptyList()
+    _currentChapterIndex.value = -1
     _mediaInfo.value = VlcMediaInfo()
 
     pendingSeekMs = startPositionMs.coerceAtLeast(0L)
@@ -650,6 +750,39 @@ class VlcPlayerController(
     }
   }
 
+  fun selectChapter(chapterIndex: Int) {
+    if (isDisposed) return
+    val player = mediaPlayer ?: return
+    val list = _chapters.value
+    if (chapterIndex !in list.indices) return
+    runCatching {
+      player.chapter = chapterIndex
+      _currentChapterIndex.value = chapterIndex
+      val targetTime = list[chapterIndex].timeOffsetMs
+      if (targetTime >= 0L) {
+        _positionMs.value = targetTime
+      }
+    }
+  }
+
+  fun previousChapter(): Boolean {
+    val list = _chapters.value
+    if (list.isEmpty()) return false
+    val cur = _currentChapterIndex.value.coerceAtLeast(0)
+    val target = (cur - 1).coerceAtLeast(0)
+    selectChapter(target)
+    return true
+  }
+
+  fun nextChapter(): Boolean {
+    val list = _chapters.value
+    if (list.isEmpty()) return false
+    val cur = _currentChapterIndex.value.coerceAtLeast(-1)
+    val target = (cur + 1).coerceAtMost(list.lastIndex)
+    selectChapter(target)
+    return true
+  }
+
   fun captureCurrentFrame(): Bitmap? {
     if (isDisposed) return null
     val layout = attachedLayout ?: return null
@@ -831,6 +964,24 @@ class VlcPlayerController(
     }
     if (!pendingSubtitlesEnabled) {
       runCatching { player.setSpuTrack(-1) }
+      return
+    }
+    if (extSub.isNullOrBlank() && pendingPreferredSubLang != "auto") {
+      val tracks = runCatching { player.spuTracks }.getOrNull() ?: return
+      val keywords = when (pendingPreferredSubLang.lowercase()) {
+        "ind", "id" -> listOf("ind", "id", "indonesian", "indonesia")
+        "eng", "en" -> listOf("eng", "en", "english", "inggris")
+        "jpn", "ja" -> listOf("jpn", "ja", "japanese", "jepang")
+        else -> listOf(pendingPreferredSubLang.lowercase())
+      }
+      val matched = tracks.firstOrNull { desc ->
+        if (desc == null || desc.id == -1) return@firstOrNull false
+        val lower = desc.name.orEmpty().lowercase()
+        keywords.any { kw -> lower.contains(kw) }
+      }
+      if (matched != null) {
+        runCatching { player.setSpuTrack(matched.id) }
+      }
     }
   }
 
@@ -909,6 +1060,29 @@ class VlcPlayerController(
         )
       }
     _subtitleTracks.value = listOf(offOption) + spuList
+  }
+
+  private fun refreshChaptersInternal() {
+    val player = mediaPlayer ?: return
+    val raw = runCatching { player.getChapters(-1) }.getOrNull()
+    if (raw == null || raw.isEmpty()) {
+      if (_chapters.value.isNotEmpty()) {
+        _chapters.value = emptyList()
+        _currentChapterIndex.value = -1
+      }
+      return
+    }
+    val mapped = raw.mapIndexed { idx, chapter ->
+      val title = chapter.name?.trim().orEmpty().ifBlank { "Bab ${idx + 1}" }
+      PlayerChapterOption(
+        index = idx,
+        title = title,
+        timeOffsetMs = chapter.timeOffset.coerceAtLeast(0L),
+        durationMs = chapter.duration.coerceAtLeast(0L)
+      )
+    }
+    _chapters.value = mapped
+    _currentChapterIndex.value = runCatching { player.chapter }.getOrDefault(-1)
   }
 
   private fun formatTrackLabel(rawName: String?, fallbackIndex: Int): String {
@@ -1017,5 +1191,12 @@ class VlcPlayerController(
     } else {
       "${kbps.toInt()} kbps"
     }
+  }
+
+  companion object {
+    private val ALLOWED_VIDEO_PERF_MODES = setOf("balanced", "power_saver", "fast")
+    private val ALLOWED_AUDIO_OUTPUT_MODES = setOf("auto", "opensles", "audiotrack")
+    private val ALLOWED_SUBTITLE_ENCODINGS = setOf("UTF-8", "Windows-1252", "GBK", "Big5", "Shift-JIS")
+    private val ALLOWED_LANG_PREFS = setOf("auto", "ind", "eng", "jpn")
   }
 }

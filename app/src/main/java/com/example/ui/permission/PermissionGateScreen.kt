@@ -44,10 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.ui.theme.AnimePlayRoleShapes
-import com.example.ui.theme.ObsidianBackground
-import com.example.ui.theme.ObsidianBorder
-import com.example.ui.theme.ObsidianDivider
-import com.example.ui.theme.OnPrimaryBlack
+import com.example.ui.theme.LocalAnimePlayPalette
 import com.example.ui.theme.SecondaryGray
 import com.example.ui.theme.TextPrimary
 import com.example.util.scaleOnPress
@@ -58,13 +55,14 @@ fun PermissionGateScreen(
   onRequestPermission: () -> Unit,
   onOpenSettings: () -> Unit
 ) {
+  val palette = LocalAnimePlayPalette.current
   val grantInteraction = remember { MutableInteractionSource() }
   val settingsInteraction = remember { MutableInteractionSource() }
 
   Box(
     modifier = Modifier
       .fillMaxSize()
-      .background(ObsidianBackground)
+      .background(palette.background)
       .windowInsetsPadding(WindowInsets.safeDrawing),
     contentAlignment = Alignment.Center
   ) {
@@ -106,7 +104,7 @@ fun PermissionGateScreen(
       )
 
       Spacer(modifier = Modifier.height(20.dp))
-      HorizontalDivider(color = ObsidianDivider)
+      HorizontalDivider(color = palette.divider)
       Spacer(modifier = Modifier.height(16.dp))
 
       Row(
@@ -135,8 +133,8 @@ fun PermissionGateScreen(
         onClick = onRequestPermission,
         interactionSource = grantInteraction,
         colors = ButtonDefaults.buttonColors(
-          containerColor = TextPrimary,
-          contentColor = OnPrimaryBlack
+          containerColor = MaterialTheme.colorScheme.primary,
+          contentColor = MaterialTheme.colorScheme.onPrimary
         ),
         shape = AnimePlayRoleShapes.Button,
         modifier = Modifier
@@ -157,7 +155,7 @@ fun PermissionGateScreen(
           onClick = onOpenSettings,
           interactionSource = settingsInteraction,
           shape = AnimePlayRoleShapes.Button,
-          border = BorderStroke(1.dp, ObsidianBorder),
+          border = BorderStroke(1.dp, palette.border),
           modifier = Modifier
             .fillMaxWidth()
             .height(50.dp)
