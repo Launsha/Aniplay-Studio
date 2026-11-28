@@ -32,4 +32,18 @@ data class AnimeEntity(
 ) {
   val effectiveCoverUri: String?
     get() = customCoverUri?.takeIf { it.isNotBlank() } ?: coverUri
+
+  val posterDisplayUri: String?
+    get() {
+      val explicitCustom = customCoverUri?.takeIf { it.isNotBlank() }
+      if (explicitCustom != null) return explicitCustom
+      val candidate = coverUri?.takeIf { it.isNotBlank() } ?: return null
+      val isImageOrHttp = candidate.startsWith("http", ignoreCase = true) ||
+        candidate.contains("/covers/", ignoreCase = true) ||
+        candidate.endsWith(".jpg", ignoreCase = true) ||
+        candidate.endsWith(".jpeg", ignoreCase = true) ||
+        candidate.endsWith(".png", ignoreCase = true) ||
+        candidate.endsWith(".webp", ignoreCase = true)
+      return if (isImageOrHttp) candidate else null
+    }
 }

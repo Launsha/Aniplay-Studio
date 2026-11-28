@@ -42,7 +42,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -215,16 +214,6 @@ fun SettingsContent(
 
   Box(modifier = Modifier.fillMaxSize()) {
     Column(modifier = Modifier.fillMaxSize()) {
-      if (state.isScanning) {
-        LinearProgressIndicator(
-          color = palette.accent,
-          trackColor = palette.surface,
-          modifier = Modifier
-            .fillMaxWidth()
-            .height(3.dp)
-        )
-      }
-
       AnimatedContent(
         targetState = selectedCategory,
         label = "settings_category_transition",

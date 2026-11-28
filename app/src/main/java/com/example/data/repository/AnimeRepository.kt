@@ -39,7 +39,10 @@ import javax.inject.Singleton
 
 data class ScanSummary(
   val animeCount: Int,
-  val episodeCount: Int
+  val episodeCount: Int,
+  val addedEpisodesCount: Int = 0,
+  val removedEpisodesCount: Int = 0,
+  val hasChanges: Boolean = false
 )
 
 @Singleton
@@ -200,10 +203,15 @@ class AnimeRepository @Inject constructor(
           }
         }
 
+        val newFilesCount = scannedFiles.count { it.fileUri !in existingEpisodesByUri }
+
         if (!hasStructuralChanges) {
           return@withLock ScanSummary(
             animeCount = existingAnimeAll.size,
-            episodeCount = existingEpisodes.size
+            episodeCount = existingEpisodes.size,
+            addedEpisodesCount = 0,
+            removedEpisodesCount = 0,
+            hasChanges = false
           )
         }
 
@@ -383,7 +391,10 @@ class AnimeRepository @Inject constructor(
 
         ScanSummary(
           animeCount = groupedByTitleKey.size,
-          episodeCount = scannedFiles.size
+          episodeCount = scannedFiles.size,
+          addedEpisodesCount = newFilesCount,
+          removedEpisodesCount = missingEpisodes.size,
+          hasChanges = true
         )
       } finally {
         _isScanning.value = false

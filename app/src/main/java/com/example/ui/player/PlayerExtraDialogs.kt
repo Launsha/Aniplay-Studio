@@ -128,8 +128,8 @@ fun IntroOutroScannerDialog(
           onClick = onRunAutoScan,
           enabled = !isScanning,
           colors = ButtonDefaults.buttonColors(
-            containerColor = TextPrimary,
-            contentColor = Color.Black
+            containerColor = palette.accent,
+            contentColor = palette.onAccent
           ),
           shape = AnimePlayRoleShapes.Button,
           modifier = Modifier
@@ -138,7 +138,7 @@ fun IntroOutroScannerDialog(
         ) {
           if (isScanning) {
             CircularProgressIndicator(
-              color = Color.Black,
+              color = palette.onAccent,
               strokeWidth = 2.dp,
               modifier = Modifier.size(16.dp)
             )
@@ -295,7 +295,7 @@ fun IntroOutroScannerDialog(
           onDismiss()
         },
         shape = AnimePlayRoleShapes.Button,
-        colors = ButtonDefaults.buttonColors(containerColor = TextPrimary, contentColor = Color.Black)
+        colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.onAccent)
       ) {
         Text(stringResource(R.string.action_save))
       }
@@ -366,7 +366,7 @@ fun JumpToTimeDialog(
           onDismiss()
         },
         shape = AnimePlayRoleShapes.Button,
-        colors = ButtonDefaults.buttonColors(containerColor = TextPrimary, contentColor = Color.Black)
+        colors = ButtonDefaults.buttonColors(containerColor = palette.accent, contentColor = palette.onAccent)
       ) {
         Text(stringResource(R.string.player_jump_go))
       }

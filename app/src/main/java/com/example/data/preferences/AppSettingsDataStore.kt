@@ -33,7 +33,7 @@ data class AppSettings(
   val themeMode: String = "dark", // dark, amoled
   val accentColorArgb: Long = 0xFFFF8800L, // Default VLC Orange
   val headerTintFromPoster: Boolean = true,
-  val posterGridColumns: Int = 2, // 2, 3
+  val posterGridColumns: Int = 3, // 2, 3
   val textSizePreset: String = "normal", // small, normal, large
   val reduceAnimations: Boolean = false,
 
@@ -200,7 +200,7 @@ class AppSettingsDataStore @Inject constructor(
       themeMode = prefs[Keys.THEME_MODE] ?: "dark",
       accentColorArgb = prefs[Keys.ACCENT_COLOR_ARGB] ?: 0xFFFF8800L,
       headerTintFromPoster = prefs[Keys.HEADER_TINT_FROM_POSTER] ?: true,
-      posterGridColumns = (prefs[Keys.POSTER_GRID_COLUMNS] ?: 2).coerceIn(2, 3),
+      posterGridColumns = (prefs[Keys.POSTER_GRID_COLUMNS] ?: 3).coerceIn(2, 3),
       textSizePreset = prefs[Keys.TEXT_SIZE_PRESET] ?: "normal",
       reduceAnimations = prefs[Keys.REDUCE_ANIMATIONS] ?: false,
       defaultPlaybackSpeed = prefs[Keys.DEFAULT_SPEED] ?: 1.0f,
@@ -334,7 +334,7 @@ class AppSettingsDataStore @Inject constructor(
       prefs[Keys.THEME_MODE] = "dark"
       prefs[Keys.ACCENT_COLOR_ARGB] = 0xFFFF8800L
       prefs[Keys.HEADER_TINT_FROM_POSTER] = true
-      prefs[Keys.POSTER_GRID_COLUMNS] = 2
+      prefs[Keys.POSTER_GRID_COLUMNS] = 3
       prefs[Keys.TEXT_SIZE_PRESET] = "normal"
       prefs[Keys.REDUCE_ANIMATIONS] = false
     }

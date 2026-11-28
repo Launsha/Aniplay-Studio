@@ -95,6 +95,7 @@ import com.example.data.local.entity.EpisodeEntity
 import com.example.data.local.entity.PlaylistSummary
 import com.example.data.remote.MalAnimeCandidate
 import com.example.data.repository.MalSyncUiState
+import com.example.ui.components.AnimePosterImage
 import com.example.ui.components.VideoThumbnail
 import com.example.ui.components.rememberClampedDominantColor
 import com.example.ui.theme.AnimePlayRoleShapes
@@ -128,7 +129,7 @@ fun DetailScreen(
   val palette = LocalAnimePlayPalette.current
   val anime = state.anime
   val extractedTint = rememberClampedDominantColor(
-    imageUri = if (state.headerTintFromPoster) anime?.effectiveCoverUri else null,
+    imageUri = if (state.headerTintFromPoster) anime?.posterDisplayUri else null,
     fallbackColor = palette.surface
   )
   val headerTint = if (state.headerTintFromPoster) extractedTint else palette.surface
@@ -200,8 +201,9 @@ fun DetailScreen(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.Bottom
           ) {
-            VideoThumbnail(
-              uri = anime?.effectiveCoverUri,
+            AnimePosterImage(
+              posterUri = anime?.posterDisplayUri,
+              title = anime?.title.orEmpty(),
               contentDescription = stringResource(R.string.cd_anime_thumbnail, anime?.title.orEmpty()),
               modifier = Modifier
                 .width(104.dp)
@@ -620,6 +622,7 @@ fun DetailScreen(
   if (showEditDialog && anime != null) {
     EditAnimeDetailsDialog(
       anime = anime,
+      firstEpisodeVideoUri = state.episodes.firstOrNull()?.fileUri,
       onCopyPickedCover = { uri -> viewModel.copyPickedCoverToInternalStorage(uri) },
       onDismiss = { showEditDialog = false },
       onSave = { title, coverUri, synopsis, genre, releaseDate ->
@@ -682,10 +685,10 @@ private fun MalTrackingSection(
   )
 
   val neutralChipColors = FilterChipDefaults.filterChipColors(
-    selectedContainerColor = palette.accent,
-    selectedLabelColor = palette.onAccent,
-    selectedLeadingIconColor = palette.onAccent,
-    containerColor = palette.surfaceElevated,
+    selectedContainerColor = palette.accentSoft,
+    selectedLabelColor = palette.accent,
+    selectedLeadingIconColor = palette.accent,
+    containerColor = palette.surface,
     labelColor = SecondaryGray,
     iconColor = SecondaryGray
   )
@@ -1023,6 +1026,7 @@ private fun EpisodeRowItem(
 @Composable
 private fun EditAnimeDetailsDialog(
   anime: AnimeEntity,
+  firstEpisodeVideoUri: String?,
   onCopyPickedCover: suspend (Uri) -> String?,
   onDismiss: () -> Unit,
   onSave: (title: String, coverUri: String?, synopsis: String, genre: String, releaseDate: String) -> Unit
@@ -1070,8 +1074,9 @@ private fun EditAnimeDetailsDialog(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-          VideoThumbnail(
-            uri = coverUri ?: anime.coverUri,
+          AnimePosterImage(
+            posterUri = coverUri ?: anime.posterDisplayUri,
+            title = title,
             contentDescription = stringResource(R.string.cd_anime_thumbnail, title),
             modifier = Modifier
               .size(width = 72.dp, height = 104.dp)
@@ -1102,6 +1107,20 @@ private fun EditAnimeDetailsDialog(
                 color = TextPrimary,
                 style = MaterialTheme.typography.labelMedium
               )
+            }
+            if (!firstEpisodeVideoUri.isNullOrBlank()) {
+              OutlinedButton(
+                onClick = { coverUri = firstEpisodeVideoUri },
+                shape = AnimePlayRoleShapes.Button,
+                border = BorderStroke(1.dp, palette.border),
+                modifier = Modifier.minimumInteractiveComponentSize()
+              ) {
+                Text(
+                  text = stringResource(R.string.detail_use_video_frame),
+                  color = TextPrimary,
+                  style = MaterialTheme.typography.labelMedium
+                )
+              }
             }
             if (!coverUri.isNullOrBlank()) {
               TextButton(

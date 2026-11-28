@@ -453,21 +453,21 @@ class MediaStoreScanner @Inject constructor(
       }.getOrNull()
     }
 
-    fun extractDisplayFolderLabel(treeUriString: String): String {
+    fun extractFriendlyFolderPath(treeUriString: String): String {
       return runCatching {
         val docId = DocumentsContract.getTreeDocumentId(Uri.parse(treeUriString))
         val volume = docId.substringBefore(':', "")
         val path = docId.substringAfter(':', "").trim('/')
         when {
-          volume.equals("primary", ignoreCase = true) -> {
-            if (path.isBlank()) "Internal" else "Internal: $path"
-          }
-          volume.isNotBlank() -> {
-            if (path.isBlank()) "SD Card ($volume)" else "SD Card ($volume): $path"
-          }
-          else -> path.ifBlank { treeUriString }
+          path.isNotBlank() -> path
+          volume.equals("primary", ignoreCase = true) -> "Penyimpanan internal"
+          else -> "Kartu SD"
         }
-      }.getOrElse { treeUriString }
+      }.getOrElse { "Folder pilihan" }
+    }
+
+    fun extractDisplayFolderLabel(treeUriString: String): String {
+      return extractFriendlyFolderPath(treeUriString)
     }
 
     fun extractTreeFolderName(treeUriString: String): String? {
@@ -480,13 +480,12 @@ class MediaStoreScanner @Inject constructor(
     fun detectAvailableStorageVolumes(context: Context): List<DetectedStorageVolume> {
       val sm = context.getSystemService(Context.STORAGE_SERVICE) as? StorageManager ?: return emptyList()
       return runCatching {
-        sm.storageVolumes.mapNotNull { vol ->
+        sm.storageVolumes.mapIndexedNotNull { index, vol ->
           if (vol.state != Environment.MEDIA_MOUNTED && vol.state != Environment.MEDIA_MOUNTED_READ_ONLY) {
-            return@mapNotNull null
+            return@mapIndexedNotNull null
           }
-          val desc = runCatching { vol.getDescription(context) }.getOrNull().orEmpty()
-          val id = vol.uuid ?: if (vol.isPrimary) "primary" else desc
-          val label = desc.ifBlank { vol.uuid ?: if (vol.isPrimary) "Internal" else "SD Card" }
+          val id = if (vol.isPrimary) "primary" else "sd_$index"
+          val label = if (vol.isPrimary) "Penyimpanan internal" else "Kartu SD"
           val treeIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             runCatching { vol.createOpenDocumentTreeIntent() }.getOrNull()
           } else {

@@ -333,7 +333,7 @@ fun WelcomeOnboardingScreen(
                   )
                   Spacer(modifier = Modifier.width(8.dp))
                   Text(
-                    text = stringResource(R.string.settings_pick_sd_card, volume.label),
+                    text = stringResource(R.string.settings_pick_sd_card),
                     color = TextPrimary,
                     style = MaterialTheme.typography.labelLarge,
                     maxLines = 1,

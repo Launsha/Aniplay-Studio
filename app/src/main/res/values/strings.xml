@@ -120,7 +120,7 @@
     <string name="home_continue_watching">Lanjut nonton</string>
     <string name="home_library_title">Koleksi anime</string>
     <string name="home_scanning">Memindai folder…</string>
-    <string name="home_search_hint">Cari judul, genre, atau tahun…</string>
+    <string name="home_search_hint">Cari anime</string>
     <string name="home_filter_all_genres">Semua</string>
     <string name="home_episode_count">%1$d episode</string>
     <string name="home_episode_badge">Episode %1$d</string>
@@ -195,7 +195,7 @@
     <string name="settings_folders_section">Folder pemindaian</string>
     <string name="settings_folders_desc">AnimePlay hanya memindai folder yang kamu daftarkan di sini, baik dari penyimpanan internal maupun kartu SD.</string>
     <string name="settings_add_folder">Tambah folder</string>
-    <string name="settings_pick_sd_card">Pilih di kartu SD (%1$s)</string>
+    <string name="settings_pick_sd_card">Pilih di kartu SD</string>
     <string name="settings_pick_internal">Pilih di penyimpanan internal</string>
     <string name="settings_sd_card_badge">Kartu SD</string>
     <string name="settings_internal_badge">Penyimpanan internal</string>
@@ -589,4 +589,31 @@
     <string name="detail_user_score_badge">Skorku %1$d/10</string>
     <string name="mal_remote_progress_label">MAL: %1$d ep</string>
     <string name="mal_sync_now_button">Sinkronkan ke MyAnimeList</string>
+
+    <!-- Desain ulang Beranda, Pustaka, Statistik & Sampul -->
+    <string name="home_hero_episode_remaining">Eps %1$d · sisa %2$d mnt</string>
+    <string name="home_hero_episode_less_min">Eps %1$d · sisa &lt; 1 mnt</string>
+    <string name="home_hero_start_watching">Mulai menonton</string>
+    <string name="library_scanning_chip">Memindai…</string>
+    <string name="library_scan_new_episodes">%1$d episode baru</string>
+    <string name="library_scan_up_to_date">Pustaka sudah terbaru</string>
+    <string name="library_scan_updated">Pustaka diperbarui</string>
+    <string name="library_chip_all">Semua</string>
+    <string name="library_chip_favorites">Favorit</string>
+    <string name="library_chip_watching">Sedang ditonton</string>
+    <string name="library_chip_completed">Selesai</string>
+    <string name="library_chip_genre">Genre</string>
+    <string name="library_chip_genre_selected">Genre: %1$s</string>
+    <string name="library_genre_sheet_title">Pilih genre</string>
+    <string name="library_playlist_sheet_title">Daftar putar</string>
+    <string name="library_menu_more">Menu lainnya</string>
+    <string name="stats_card_watch_time">Waktu menonton</string>
+    <string name="stats_card_episodes">Episode selesai</string>
+    <string name="stats_card_series">Seri</string>
+    <string name="stats_card_streak">Runtutan</string>
+    <string name="stats_weekly_empty_short">Belum ada aktivitas menonton minggu ini.</string>
+    <string name="stats_status_want_to_watch">Ingin ditonton</string>
+    <string name="stats_tap_badge_hint">Ketuk lencana untuk melihat keterangan.</string>
+    <string name="detail_use_video_frame">Gunakan frame video</string>
+    <string name="settings_destructive_section">Kelola data</string>
 </resources>

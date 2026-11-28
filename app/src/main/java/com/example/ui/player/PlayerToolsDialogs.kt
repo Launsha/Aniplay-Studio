@@ -262,9 +262,9 @@ fun VlcToolsDialog(
 ) {
   val palette = LocalAnimePlayPalette.current
   val chipColors = FilterChipDefaults.filterChipColors(
-    selectedContainerColor = TextPrimary,
-    selectedLabelColor = Color.Black,
-    containerColor = palette.surfaceElevated,
+    selectedContainerColor = palette.accentSoft,
+    selectedLabelColor = palette.accent,
+    containerColor = palette.surface,
     labelColor = SecondaryGray
   )
 

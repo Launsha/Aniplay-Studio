@@ -110,18 +110,20 @@ fun LibrarySettingsSection(
               verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
               Text(
-                text = folder.displayLabel,
+                text = stringResource(
+                  if (folder.isSdCard) R.string.settings_sd_card_badge else R.string.settings_internal_badge
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
               )
               Text(
-                text = stringResource(
-                  if (folder.isSdCard) R.string.settings_sd_card_badge else R.string.settings_internal_badge
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = SecondaryGray
+                text = folder.displayLabel,
+                style = MaterialTheme.typography.bodySmall,
+                color = SecondaryGray,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
               )
             }
             IconButton(
@@ -224,7 +226,7 @@ fun LibrarySettingsSection(
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-              text = stringResource(R.string.settings_pick_sd_card, volume.label),
+              text = stringResource(R.string.settings_pick_sd_card),
               color = TextPrimary,
               style = MaterialTheme.typography.labelMedium,
               maxLines = 1,
@@ -1025,9 +1027,14 @@ fun StorageSettingsSection(
       color = SecondaryGray
     )
 
-    Spacer(modifier = Modifier.height(8.dp))
+    Spacer(modifier = Modifier.height(12.dp))
     HorizontalDivider(color = palette.divider)
-    Spacer(modifier = Modifier.height(4.dp))
+    Text(
+      text = stringResource(R.string.settings_destructive_section),
+      style = MaterialTheme.typography.titleMedium,
+      color = TextPrimary,
+      modifier = Modifier.padding(top = 4.dp)
+    )
 
     OutlinedButton(
       onClick = onRequestClearCache,

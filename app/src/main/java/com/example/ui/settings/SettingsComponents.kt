@@ -256,10 +256,11 @@ fun SwitchRow(
       checked = checked,
       onCheckedChange = onCheckedChange,
       colors = SwitchDefaults.colors(
-        checkedThumbColor = palette.onAccent,
+        checkedThumbColor = Color.White,
         checkedTrackColor = palette.accent,
         uncheckedThumbColor = SecondaryGray,
-        uncheckedTrackColor = palette.surfaceElevated
+        uncheckedTrackColor = palette.surfaceElevated,
+        uncheckedBorderColor = palette.border
       )
     )
   }
@@ -543,8 +544,8 @@ fun JumpDurationControlRow(
           border = FilterChipDefaults.filterChipBorder(
             enabled = true,
             selected = selected,
-            borderColor = palette.border,
-            selectedBorderColor = palette.accent
+            borderColor = palette.border.copy(alpha = 0.5f),
+            selectedBorderColor = palette.accent.copy(alpha = 0.45f)
           ),
           label = {
             Text(
@@ -553,9 +554,9 @@ fun JumpDurationControlRow(
             )
           },
           colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = palette.accent,
-            selectedLabelColor = palette.onAccent,
-            containerColor = palette.surfaceElevated,
+            selectedContainerColor = palette.accentSoft,
+            selectedLabelColor = palette.accent,
+            containerColor = palette.surface,
             labelColor = SecondaryGray
           )
         )

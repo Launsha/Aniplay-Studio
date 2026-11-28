@@ -38,8 +38,8 @@ val AnimePlayTypography = Typography(
   titleMedium = TextStyle(
     fontFamily = BricolageGrotesqueFamily,
     fontWeight = FontWeight.SemiBold,
-    fontSize = 17.sp,
-    lineHeight = 23.sp,
+    fontSize = 18.sp,
+    lineHeight = 24.sp,
     letterSpacing = 0.sp
   ),
   titleSmall = TextStyle(
@@ -66,9 +66,9 @@ val AnimePlayTypography = Typography(
   bodySmall = TextStyle(
     fontFamily = InstrumentSansFamily,
     fontWeight = FontWeight.Normal,
-    fontSize = 12.sp,
-    lineHeight = 17.sp,
-    letterSpacing = 0.2.sp
+    fontSize = 13.sp,
+    lineHeight = 18.sp,
+    letterSpacing = 0.15.sp
   ),
   labelLarge = TextStyle(
     fontFamily = InstrumentSansFamily,

@@ -39,6 +39,23 @@ enum class LibrarySortOption {
   YEAR
 }
 
+enum class LibraryProgressFilter {
+  ALL,
+  WATCHING,
+  COMPLETED
+}
+
+data class PlaylistWithAnimeSection(
+  val playlist: PlaylistSummary,
+  val items: List<AnimeWithStats>
+)
+
+sealed interface ScanNotification {
+  data class NewEpisodes(val count: Int) : ScanNotification
+  data object UpToDate : ScanNotification
+  data object Updated : ScanNotification
+}
+
 data class MilestoneInfo(
   val id: String,
   val titleRes: Int,
@@ -46,9 +63,20 @@ data class MilestoneInfo(
   val isUnlocked: Boolean
 )
 
+fun deriveWatchStatusBreakdown(library: List<AnimeWithStats>): Map<String, Int> {
+  return library.groupingBy { item ->
+    when {
+      item.anime.episodeCount > 0 && item.watchedCount >= item.anime.episodeCount -> "completed"
+      item.watchedCount > 0 -> "watching"
+      else -> "plan_to_watch"
+    }
+  }.eachCount()
+}
+
 data class HomeUiState(
   val settingsLoaded: Boolean = false,
   val hasCompletedOnboarding: Boolean = true,
+  val hasConfiguredFolders: Boolean = false,
   val isScanning: Boolean = false,
   val hasScannedOnce: Boolean = false,
   val isSearchExpanded: Boolean = false,
@@ -56,8 +84,10 @@ data class HomeUiState(
   val selectedGenre: String? = null,
   val selectedYear: Int? = null,
   val selectedMalStatus: String? = null,
+  val selectedProgressFilter: LibraryProgressFilter = LibraryProgressFilter.ALL,
   val selectedPlaylistId: Long? = null,
   val playlists: List<PlaylistSummary> = emptyList(),
+  val playlistSections: List<PlaylistWithAnimeSection> = emptyList(),
   val favoritesOnly: Boolean = false,
   val sortOption: LibrarySortOption = LibrarySortOption.RECENT,
   val isListViewMode: Boolean = false,
@@ -65,6 +95,7 @@ data class HomeUiState(
   val availableYears: List<Int> = emptyList(),
   val continueWatching: List<EpisodeWithAnime> = emptyList(),
   val recentHistory: List<EpisodeWithAnime> = emptyList(),
+  val recentAddedAnime: List<AnimeWithStats> = emptyList(),
   val favoriteAnime: List<AnimeWithStats> = emptyList(),
   val allLibrary: List<AnimeWithStats> = emptyList(),
   val animeList: List<AnimeWithStats> = emptyList(),
@@ -78,8 +109,9 @@ data class HomeUiState(
   val achievements: List<MilestoneInfo> = emptyList(),
   val pendingCelebration: MilestoneInfo? = null,
   val configuredFoldersLabel: String = "",
-  val posterGridColumns: Int = 2,
-  val scanError: String? = null
+  val posterGridColumns: Int = 3,
+  val scanError: String? = null,
+  val scanNotification: ScanNotification? = null
 )
 
 private data class FilterCriteria(
@@ -88,6 +120,7 @@ private data class FilterCriteria(
   val genre: String? = null,
   val year: Int? = null,
   val malStatus: String? = null,
+  val progressFilter: LibraryProgressFilter = LibraryProgressFilter.ALL,
   val selectedPlaylistId: Long? = null,
   val favoritesOnly: Boolean = false,
   val sortOption: LibrarySortOption = LibrarySortOption.RECENT,
@@ -102,6 +135,7 @@ class HomeViewModel @Inject constructor(
 
   private val hasScannedOnce = MutableStateFlow(false)
   private val scanError = MutableStateFlow<String?>(null)
+  private val scanNotification = MutableStateFlow<ScanNotification?>(null)
   private val filterCriteria = MutableStateFlow(FilterCriteria())
 
   @OptIn(FlowPreview::class)
@@ -115,7 +149,7 @@ class HomeViewModel @Inject constructor(
         .debounce(150L)
         .collect { folderSignature ->
           if (hasScannedOnce.value && folderSignature != repository.lastScannedFolderSignature) {
-            refreshLibrary()
+            refreshLibrary(isManual = false)
           }
         }
     }
@@ -126,18 +160,21 @@ class HomeViewModel @Inject constructor(
   }
 
   val uiState: StateFlow<HomeUiState> = combine(
-    repository.observeLibrary(),
-    repository.observeContinueWatching(),
-    repository.observeRecentHistory(),
-    repository.observeTotalWatchedMs(),
-    repository.observeWeeklyWatchActivity(),
-    repository.observePlaylists(),
-    repository.observeAllPlaylistMemberships(),
-    settingsDataStore.settingsFlow,
-    filterCriteria,
-    repository.isScanning,
-    hasScannedOnce,
-    scanError
+    listOf(
+      repository.observeLibrary(),
+      repository.observeContinueWatching(),
+      repository.observeRecentHistory(),
+      repository.observeTotalWatchedMs(),
+      repository.observeWeeklyWatchActivity(),
+      repository.observePlaylists(),
+      repository.observeAllPlaylistMemberships(),
+      settingsDataStore.settingsFlow,
+      filterCriteria,
+      repository.isScanning,
+      hasScannedOnce,
+      scanError,
+      scanNotification
+    )
   ) { values ->
     @Suppress("UNCHECKED_CAST")
     val library = values[0] as List<AnimeWithStats>
@@ -157,6 +194,7 @@ class HomeViewModel @Inject constructor(
     val scanning = values[9] as Boolean
     val scanned = values[10] as Boolean
     val error = values[11] as String?
+    val notification = values[12] as ScanNotification?
 
     val genres = library
       .flatMap { it.anime.genre.split(",") }
@@ -195,17 +233,32 @@ class HomeViewModel @Inject constructor(
         val matchesStatus = filter.malStatus == null ||
           item.anime.malStatus == filter.malStatus
 
+        val matchesProgress = when (filter.progressFilter) {
+          LibraryProgressFilter.ALL -> true
+          LibraryProgressFilter.WATCHING ->
+            item.watchedCount > 0 && item.watchedCount < item.anime.episodeCount
+          LibraryProgressFilter.COMPLETED ->
+            item.anime.episodeCount > 0 && item.watchedCount >= item.anime.episodeCount
+        }
+
         val matchesPlaylist = selectedPlaylistAnimeIds == null ||
           item.anime.id in selectedPlaylistAnimeIds
 
         val matchesFav = !filter.favoritesOnly || item.anime.isFavorite
 
-        matchesQuery && matchesGenre && matchesYear && matchesStatus && matchesPlaylist && matchesFav
+        matchesQuery &&
+          matchesGenre &&
+          matchesYear &&
+          matchesStatus &&
+          matchesProgress &&
+          matchesPlaylist &&
+          matchesFav
       }
       .let { list ->
         when (filter.sortOption) {
           LibrarySortOption.RECENT -> list.sortedWith(
             compareByDescending<AnimeWithStats> { it.anime.lastPlayedAt }
+              .thenByDescending { it.anime.id }
               .thenBy { it.anime.title.lowercase() }
           )
           LibrarySortOption.TITLE -> list.sortedBy { it.anime.title.lowercase() }
@@ -213,6 +266,19 @@ class HomeViewModel @Inject constructor(
           LibrarySortOption.YEAR -> list.sortedByDescending { it.anime.releaseYear ?: 0 }
         }
       }
+
+    val libraryById = library.associateBy { it.anime.id }
+    val animeIdsByPlaylistId = playlistMemberships.groupBy(
+      keySelector = { it.playlistId },
+      valueTransform = { it.animeId }
+    )
+    val playlistSections = playlists.mapNotNull { playlist ->
+      val items = animeIdsByPlaylistId[playlist.id].orEmpty()
+        .mapNotNull { animeId -> libraryById[animeId] }
+      if (items.isEmpty()) null else PlaylistWithAnimeSection(playlist = playlist, items = items)
+    }
+
+    val recentAddedAnime = library.sortedByDescending { it.anime.id }
 
     val minutesByDay = mutableMapOf<Int, Float>()
     for (entry in activityList) {
@@ -261,25 +327,27 @@ class HomeViewModel @Inject constructor(
       null
     }
 
-    val malBreakdown = library.groupingBy { it.anime.malStatus }.eachCount()
+    val malBreakdown = deriveWatchStatusBreakdown(library)
 
     val foldersSummary = buildList {
       settings.scanFolders.sorted().forEach { rel ->
-        add("Internal: $rel")
+        add(MediaStoreScanner.extractFriendlyFolderPath("internal/$rel").ifBlank { rel })
       }
       settings.scanTreeUris.sorted().forEach { uriStr ->
         val rel = MediaStoreScanner.extractRelativePathFromTreeUri(uriStr)
         if (rel == null || settings.scanFolders.none { it.equals(rel, ignoreCase = true) }) {
-          add(MediaStoreScanner.extractDisplayFolderLabel(uriStr))
+          add(MediaStoreScanner.extractFriendlyFolderPath(uriStr))
         }
       }
-    }.distinct().joinToString(", ")
+    }.filter { it.isNotBlank() }.distinct().joinToString(", ")
 
+    val hasConfiguredFolders = settings.scanFolders.isNotEmpty() || settings.scanTreeUris.isNotEmpty()
     val watchStreakDays = repository.computeWatchStreakDays(activityList)
 
     HomeUiState(
       settingsLoaded = true,
       hasCompletedOnboarding = settings.hasCompletedOnboarding,
+      hasConfiguredFolders = hasConfiguredFolders,
       isScanning = scanning,
       hasScannedOnce = scanned,
       isSearchExpanded = filter.isSearchExpanded,
@@ -287,8 +355,10 @@ class HomeViewModel @Inject constructor(
       selectedGenre = filter.genre,
       selectedYear = filter.year,
       selectedMalStatus = filter.malStatus,
+      selectedProgressFilter = filter.progressFilter,
       selectedPlaylistId = filter.selectedPlaylistId,
       playlists = playlists,
+      playlistSections = playlistSections,
       favoritesOnly = filter.favoritesOnly,
       sortOption = filter.sortOption,
       isListViewMode = filter.isListViewMode,
@@ -296,6 +366,7 @@ class HomeViewModel @Inject constructor(
       availableYears = years,
       continueWatching = continueList,
       recentHistory = historyList,
+      recentAddedAnime = recentAddedAnime,
       favoriteAnime = library.filter { it.anime.isFavorite },
       allLibrary = library,
       animeList = filteredAnime,
@@ -310,7 +381,8 @@ class HomeViewModel @Inject constructor(
       pendingCelebration = pendingCelebration,
       configuredFoldersLabel = foldersSummary,
       posterGridColumns = settings.posterGridColumns,
-      scanError = error
+      scanError = error,
+      scanNotification = notification
     )
   }.stateIn(
     scope = viewModelScope,
@@ -320,20 +392,49 @@ class HomeViewModel @Inject constructor(
 
   fun scanIfNeeded() {
     if (!hasScannedOnce.value && !repository.isScanning.value) {
-      refreshLibrary()
+      refreshLibrary(isManual = false)
     }
   }
 
-  fun refreshLibrary() {
+  fun refreshLibrary(isManual: Boolean = false) {
     if (repository.isScanning.value) return
     viewModelScope.launch {
       scanError.value = null
       runCatching {
         repository.scanConfiguredFolders()
+      }.onSuccess { summary ->
+        if (summary.addedEpisodesCount > 0) {
+          scanNotification.value = ScanNotification.NewEpisodes(summary.addedEpisodesCount)
+        } else if (isManual) {
+          scanNotification.value = if (summary.hasChanges) {
+            ScanNotification.Updated
+          } else {
+            ScanNotification.UpToDate
+          }
+        }
       }.onFailure { throwable ->
         scanError.value = throwable.localizedMessage ?: "Error"
       }
       hasScannedOnce.value = true
+    }
+  }
+
+  fun consumeScanNotification() {
+    scanNotification.value = null
+  }
+
+  fun playAnimeFromStart(
+    animeId: Long,
+    onOpenEpisode: (Long) -> Unit,
+    onFallbackDetail: (Long) -> Unit
+  ) {
+    viewModelScope.launch {
+      val firstEpisode = repository.getNextEpisode(animeId, Int.MIN_VALUE)
+      if (firstEpisode != null) {
+        onOpenEpisode(firstEpisode.id)
+      } else {
+        onFallbackDetail(animeId)
+      }
     }
   }
 
@@ -356,7 +457,7 @@ class HomeViewModel @Inject constructor(
         relativePath = rel ?: "",
         treeUri = uriString
       )
-      refreshLibrary()
+      refreshLibrary(isManual = false)
     }
   }
 
@@ -406,6 +507,16 @@ class HomeViewModel @Inject constructor(
     )
   }
 
+  fun onSelectProgressFilter(progressFilter: LibraryProgressFilter) {
+    val current = filterCriteria.value
+    val next = if (progressFilter != LibraryProgressFilter.ALL && current.progressFilter == progressFilter) {
+      LibraryProgressFilter.ALL
+    } else {
+      progressFilter
+    }
+    filterCriteria.value = current.copy(progressFilter = next)
+  }
+
   fun toggleFavoritesOnly() {
     val current = filterCriteria.value
     filterCriteria.value = current.copy(favoritesOnly = !current.favoritesOnly)
@@ -426,6 +537,7 @@ class HomeViewModel @Inject constructor(
       genre = null,
       year = null,
       malStatus = null,
+      progressFilter = LibraryProgressFilter.ALL,
       selectedPlaylistId = null,
       favoritesOnly = false
     )

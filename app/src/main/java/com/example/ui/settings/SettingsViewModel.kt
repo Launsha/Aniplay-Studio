@@ -122,7 +122,7 @@ class SettingsViewModel @Inject constructor(
         add(
           FolderEntryUi(
             key = rel,
-            displayLabel = "Internal: $rel",
+            displayLabel = rel,
             isTreeUri = false,
             isSdCard = false
           )
@@ -134,7 +134,7 @@ class SettingsViewModel @Inject constructor(
           add(
             FolderEntryUi(
               key = uriStr,
-              displayLabel = MediaStoreScanner.extractDisplayFolderLabel(uriStr),
+              displayLabel = MediaStoreScanner.extractFriendlyFolderPath(uriStr),
               isTreeUri = true,
               isSdCard = MediaStoreScanner.isSdCardTreeUri(uriStr)
             )
