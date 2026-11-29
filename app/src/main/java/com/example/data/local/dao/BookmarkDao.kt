@@ -18,6 +18,9 @@ interface BookmarkDao {
   @Insert(onConflict = OnConflictStrategy.REPLACE)
   suspend fun insert(bookmark: EpisodeBookmarkEntity): Long
 
+  @Query("UPDATE episode_bookmarks SET episodeId = :targetEpisodeId, animeId = :targetAnimeId WHERE episodeId = :sourceEpisodeId")
+  suspend fun reassignEpisodeBookmarks(sourceEpisodeId: Long, targetEpisodeId: Long, targetAnimeId: Long)
+
   @Query("DELETE FROM episode_bookmarks WHERE id = :bookmarkId")
   suspend fun deleteById(bookmarkId: Long)
 }

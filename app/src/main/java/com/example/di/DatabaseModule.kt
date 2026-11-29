@@ -34,7 +34,8 @@ object DatabaseModule {
         AnimeDatabase.MIGRATION_2_3,
         AnimeDatabase.MIGRATION_3_4,
         AnimeDatabase.MIGRATION_4_5,
-        AnimeDatabase.MIGRATION_5_6
+        AnimeDatabase.MIGRATION_5_6,
+        AnimeDatabase.MIGRATION_6_7
       )
       .build()
   }

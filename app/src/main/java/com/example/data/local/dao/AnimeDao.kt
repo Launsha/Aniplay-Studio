@@ -119,4 +119,7 @@ interface AnimeDao {
 
   @Query("DELETE FROM anime WHERE id NOT IN (SELECT DISTINCT animeId FROM episodes)")
   suspend fun deleteEmptyAnime()
+
+  @Query("UPDATE anime SET episodeCount = (SELECT COUNT(*) FROM episodes WHERE animeId = anime.id)")
+  suspend fun recalculateAllEpisodeCounts()
 }

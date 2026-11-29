@@ -452,11 +452,7 @@ class HomeViewModel @Inject constructor(
 
   fun addFolderFromTreeUri(uriString: String) {
     viewModelScope.launch {
-      val rel = MediaStoreScanner.extractRelativePathFromTreeUri(uriString)
-      settingsDataStore.addScanFolder(
-        relativePath = rel ?: "",
-        treeUri = uriString
-      )
+      settingsDataStore.addScanTreeUri(uriString)
       refreshLibrary(isManual = false)
     }
   }

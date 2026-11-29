@@ -28,7 +28,7 @@ import com.example.data.local.entity.WatchActivityEntity
     PlaylistAnimeCrossRef::class,
     MalSyncQueueEntity::class
   ],
-  version = 6,
+  version = 7,
   exportSchema = false
 )
 abstract class AnimeDatabase : RoomDatabase() {
@@ -142,6 +142,12 @@ abstract class AnimeDatabase : RoomDatabase() {
           )
           """.trimIndent()
         )
+      }
+    }
+
+    val MIGRATION_6_7 = object : Migration(6, 7) {
+      override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE episodes ADD COLUMN fileSize INTEGER NOT NULL DEFAULT 0")
       }
     }
   }

@@ -11,6 +11,7 @@ import android.os.Environment
 import android.os.storage.StorageManager
 import android.provider.DocumentsContract
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -23,6 +24,7 @@ data class ScannedVideoFile(
   val folderPath: String,
   val parentFolderName: String?,
   val durationMs: Long,
+  val fileSize: Long = 0L,
   val subtitleUri: String?,
   val parsedInfo: ParsedAnimeInfo
 )
@@ -47,29 +49,25 @@ class MediaStoreScanner @Inject constructor(
     allowedFolders: Set<String>,
     treeUris: Set<String>
   ): List<ScannedVideoFile> = withContext(Dispatchers.IO) {
-    val normalizedAllowed = allowedFolders
+    val allAllowedFolders = allowedFolders
       .map { it.trim().trim('/').lowercase() }
       .filter { it.isNotBlank() }
       .toSet()
-
-    // Extract relative folders from primary internal SAF tree URIs as well
-    val treeRelativePaths = treeUris.mapNotNull { extractRelativePathFromTreeUri(it) }
-    val allAllowedFolders = (normalizedAllowed + treeRelativePaths).toSet()
 
     if (allAllowedFolders.isEmpty() && treeUris.isEmpty()) {
       return@withContext emptyList()
     }
 
     val results = mutableListOf<ScannedVideoFile>()
-    val seenKeys = mutableSetOf<String>()
 
-    // 1. Scan MediaStore strictly filtered to configured primary-storage folders
+    // 1. Scan MediaStore strictly filtered to explicitly configured MediaStore folders
     if (allAllowedFolders.isNotEmpty()) {
       val subtitleIndex = scanSubtitlesInFolders(allAllowedFolders)
       val projection = buildList {
         add(MediaStore.Video.Media._ID)
         add(MediaStore.Video.Media.DISPLAY_NAME)
         add(MediaStore.Video.Media.DURATION)
+        add(MediaStore.Video.Media.SIZE)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
           add(MediaStore.Video.Media.RELATIVE_PATH)
           add(MediaStore.MediaColumns.VOLUME_NAME)
@@ -90,6 +88,7 @@ class MediaStoreScanner @Inject constructor(
         val idCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
         val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)
         val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
+        val sizeCol = cursor.getColumnIndex(MediaStore.Video.Media.SIZE)
         val relPathCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
           cursor.getColumnIndex(MediaStore.Video.Media.RELATIVE_PATH)
         } else {
@@ -135,6 +134,18 @@ class MediaStoreScanner @Inject constructor(
             durationMs = extractDurationFallback(contentUri)
           }
 
+          var fileSize = if (sizeCol >= 0 && !cursor.isNull(sizeCol)) {
+            cursor.getLong(sizeCol).coerceAtLeast(0L)
+          } else {
+            0L
+          }
+          if (fileSize == 0L && !rawDataPath.isNullOrBlank()) {
+            fileSize = runCatching { File(rawDataPath).takeIf { it.exists() }?.length() ?: 0L }.getOrDefault(0L)
+          }
+          if (fileSize == 0L) {
+            fileSize = resolveFileSize(contentUri.toString())
+          }
+
           val videoBaseName = displayName.substringBeforeLast('.').lowercase()
           val matchedSubtitle = findMatchingSubtitle(
             subtitleIndex = subtitleIndex,
@@ -149,8 +160,6 @@ class MediaStoreScanner @Inject constructor(
             configuredRootPaths = allAllowedFolders,
             isTreeScan = false
           )
-          val dedupKey = "$folderKey/${displayName.lowercase()}"
-          seenKeys.add(dedupKey)
 
           results.add(
             ScannedVideoFile(
@@ -159,6 +168,7 @@ class MediaStoreScanner @Inject constructor(
               folderPath = folderKey,
               parentFolderName = parentFolderName,
               durationMs = durationMs,
+              fileSize = fileSize,
               subtitleUri = matchedSubtitle,
               parsedInfo = parsed
             )
@@ -167,7 +177,7 @@ class MediaStoreScanner @Inject constructor(
       }
     }
 
-    // 2. Scan SAF document trees for SD Cards, external drives, and primary subfolders
+    // 2. Scan SAF document trees exclusively for folder-picker selections (internal or SD card)
     for (treeUriString in treeUris) {
       runCatching {
         val treeUri = Uri.parse(treeUriString)
@@ -176,13 +186,12 @@ class MediaStoreScanner @Inject constructor(
           parentDocId = DocumentsContract.getTreeDocumentId(treeUri),
           rootFolderName = extractTreeFolderName(treeUriString),
           relativeFolderChain = emptyList(),
-          seenKeys = seenKeys,
           out = results
         )
       }
     }
 
-    results
+    dedupeScannedFiles(results)
   }
 
   private fun scanDocumentTreeRecursive(
@@ -190,24 +199,25 @@ class MediaStoreScanner @Inject constructor(
     parentDocId: String,
     rootFolderName: String?,
     relativeFolderChain: List<String>,
-    seenKeys: MutableSet<String>,
     out: MutableList<ScannedVideoFile>
   ) {
     val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
     val projection = arrayOf(
       DocumentsContract.Document.COLUMN_DOCUMENT_ID,
       DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-      DocumentsContract.Document.COLUMN_MIME_TYPE
+      DocumentsContract.Document.COLUMN_MIME_TYPE,
+      DocumentsContract.Document.COLUMN_SIZE
     )
 
     val subFolders = mutableListOf<Pair<String, String>>()
     val subtitleFiles = mutableListOf<Pair<String, String>>()
-    val videoEntries = mutableListOf<Pair<String, String>>()
+    val videoEntries = mutableListOf<Triple<String, String, Long>>()
 
     contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
       val idCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
       val nameCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
       val mimeCol = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+      val sizeCol = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
 
       while (cursor.moveToNext()) {
         val docId = cursor.getString(idCol) ?: continue
@@ -220,7 +230,14 @@ class MediaStoreScanner @Inject constructor(
           val ext = name.substringAfterLast('.', "").lowercase()
           val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId).toString()
           when {
-            ext in supportedVideoExtensions -> videoEntries.add(name to docUri)
+            ext in supportedVideoExtensions -> {
+              val size = if (sizeCol >= 0 && !cursor.isNull(sizeCol)) {
+                cursor.getLong(sizeCol).coerceAtLeast(0L)
+              } else {
+                0L
+              }
+              videoEntries.add(Triple(name, docUri, size))
+            }
             ext in supportedSubtitleExtensions -> subtitleFiles.add(name.substringBeforeLast('.').lowercase() to docUri)
           }
         }
@@ -229,16 +246,13 @@ class MediaStoreScanner @Inject constructor(
 
     val folderKey = buildVolumeAwareFolderKey(parentDocId)
     val effectiveParentName = relativeFolderChain.lastOrNull() ?: rootFolderName
-    for ((name, docUri) in videoEntries) {
-      val dedupKey = "$folderKey/${name.lowercase()}"
-      if (dedupKey in seenKeys) continue
-      seenKeys.add(dedupKey)
-
+    for ((name, docUri, rawSize) in videoEntries) {
       val baseLower = name.substringBeforeLast('.').lowercase()
       val matchedSub = subtitleFiles.firstOrNull { it.first == baseLower }?.second
         ?: subtitleFiles.firstOrNull { it.first.startsWith("$baseLower.") }?.second
 
       val durationMs = extractDurationFallback(Uri.parse(docUri))
+      val fileSize = if (rawSize > 0L) rawSize else resolveFileSize(docUri)
       val parsed = AnimeTitleParser.parseWithFolderContext(
         fileName = name,
         folderChain = relativeFolderChain,
@@ -253,6 +267,7 @@ class MediaStoreScanner @Inject constructor(
           folderPath = folderKey,
           parentFolderName = effectiveParentName,
           durationMs = durationMs,
+          fileSize = fileSize,
           subtitleUri = matchedSub,
           parsedInfo = parsed
         )
@@ -265,7 +280,6 @@ class MediaStoreScanner @Inject constructor(
         parentDocId = subDocId,
         rootFolderName = rootFolderName,
         relativeFolderChain = relativeFolderChain + subName,
-        seenKeys = seenKeys,
         out = out
       )
     }
@@ -423,7 +437,64 @@ class MediaStoreScanner @Inject constructor(
     }
   }
 
+  fun resolveFileSize(uriString: String): Long {
+    if (uriString.isBlank()) return 0L
+    val uri = runCatching { Uri.parse(uriString) }.getOrNull() ?: return 0L
+    if (uri.scheme == ContentResolver.SCHEME_FILE) {
+      val path = uri.path ?: return 0L
+      return runCatching { File(path).length().coerceAtLeast(0L) }.getOrDefault(0L)
+    }
+    runCatching {
+      contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+        if (cursor.moveToFirst()) {
+          val col = cursor.getColumnIndex(OpenableColumns.SIZE)
+          if (col >= 0 && !cursor.isNull(col)) {
+            val size = cursor.getLong(col)
+            if (size > 0L) return size
+          }
+        }
+      }
+    }
+    return runCatching {
+      contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+        pfd.statSize.coerceAtLeast(0L)
+      } ?: 0L
+    }.getOrDefault(0L)
+  }
+
   companion object {
+    fun extractParentFolderName(folderPath: String): String {
+      return folderPath.trim().trim('/').substringAfterLast('/').lowercase()
+    }
+
+    fun buildSafetyDedupKey(
+      fileName: String,
+      fileSize: Long,
+      parentFolderName: String?
+    ): String {
+      val normalizedName = fileName.trim().lowercase()
+      val normalizedParent = parentFolderName.orEmpty().trim().lowercase()
+      return "$normalizedName|$fileSize|$normalizedParent"
+    }
+
+    fun dedupeScannedFiles(files: List<ScannedVideoFile>): List<ScannedVideoFile> {
+      if (files.size <= 1) return files
+      val seen = linkedMapOf<String, ScannedVideoFile>()
+      for (file in files) {
+        val parentName = file.parentFolderName
+          ?.trim()
+          ?.lowercase()
+          ?.takeIf { it.isNotBlank() }
+          ?: extractParentFolderName(file.folderPath)
+        val key = buildSafetyDedupKey(
+          fileName = file.fileName,
+          fileSize = file.fileSize,
+          parentFolderName = parentName
+        )
+        seen.putIfAbsent(key, file)
+      }
+      return seen.values.toList()
+    }
     fun buildVolumeAwareFolderKey(docId: String): String {
       val volume = docId.substringBefore(':', "primary").trim().lowercase()
       val relPart = docId.substringAfter(':', "").trim('/').lowercase()

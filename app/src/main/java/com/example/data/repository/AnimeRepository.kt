@@ -20,6 +20,7 @@ import com.example.data.remote.MalAnimeCandidate
 import com.example.data.scanner.IntroOutroDetector
 import com.example.data.scanner.IntroOutroSegment
 import com.example.data.scanner.MediaStoreScanner
+import com.example.data.scanner.ScannedVideoFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -44,6 +45,160 @@ data class ScanSummary(
   val removedEpisodesCount: Int = 0,
   val hasChanges: Boolean = false
 )
+
+internal fun selectEpisodeToKeep(
+  group: List<EpisodeEntity>,
+  activeScannedUris: Set<String>
+): EpisodeEntity {
+  require(group.isNotEmpty())
+  return group.sortedWith(
+    compareByDescending<EpisodeEntity> { it.fileUri in activeScannedUris }
+      .thenByDescending { it.isWatched }
+      .thenByDescending { it.lastPositionMs }
+      .thenByDescending { it.lastPlayedAt }
+      .thenBy { it.id }
+  ).first()
+}
+
+private fun EpisodeEntity.hasAnyIntroOutroMarkers(): Boolean {
+  val hasIntro = introStartMs >= 0L && introEndMs > introStartMs
+  val hasOutro = outroStartMs >= 0L && outroEndMs > outroStartMs
+  return hasIntro || hasOutro
+}
+
+internal fun mergeDuplicateEpisodeFields(
+  kept: EpisodeEntity,
+  others: List<EpisodeEntity>,
+  resolvedSize: Long
+): EpisodeEntity {
+  val all = listOf(kept) + others
+  val maxPosition = all.maxOf { it.lastPositionMs }
+  val anyWatched = all.any { it.isWatched }
+  val maxDuration = all.maxOf { it.durationMs }
+  val maxLastPlayedAt = all.maxOf { it.lastPlayedAt }
+  val bestSize = resolvedSize.takeIf { it > 0L } ?: all.maxOf { it.fileSize }
+
+  val chosenSubtitleUri = all
+    .filter { !it.subtitleUri.isNullOrBlank() }
+    .maxWithOrNull(
+      compareBy<EpisodeEntity> { it.lastPlayedAt }
+        .thenBy { it.lastPositionMs }
+        .thenBy { it.isWatched }
+        .thenBy { it.id == kept.id }
+    )
+    ?.subtitleUri
+
+  val markerCarrier = all.firstOrNull { it.introOutroSource == "manual" && it.hasAnyIntroOutroMarkers() }
+    ?: kept.takeIf { it.hasAnyIntroOutroMarkers() }
+    ?: all.firstOrNull { it.hasAnyIntroOutroMarkers() }
+
+  val anyIntroOutroChecked = all.any { it.introOutroChecked } || (markerCarrier != null)
+
+  return kept.copy(
+    durationMs = maxDuration,
+    lastPositionMs = maxPosition,
+    isWatched = anyWatched,
+    subtitleUri = chosenSubtitleUri ?: kept.subtitleUri,
+    lastPlayedAt = maxLastPlayedAt,
+    introStartMs = markerCarrier?.introStartMs ?: kept.introStartMs,
+    introEndMs = markerCarrier?.introEndMs ?: kept.introEndMs,
+    outroStartMs = markerCarrier?.outroStartMs ?: kept.outroStartMs,
+    outroEndMs = markerCarrier?.outroEndMs ?: kept.outroEndMs,
+    introOutroSource = markerCarrier?.introOutroSource ?: kept.introOutroSource,
+    introOutroChecked = anyIntroOutroChecked,
+    fileSize = bestSize
+  )
+}
+
+internal suspend fun executeDuplicateEpisodeCleanup(
+  scannedFiles: List<ScannedVideoFile>,
+  loadAllEpisodes: suspend () -> List<EpisodeEntity>,
+  resolveFileSize: (String) -> Long,
+  reassignBookmarks: suspend (sourceEpisodeId: Long, targetEpisodeId: Long, targetAnimeId: Long) -> Unit,
+  updateEpisode: suspend (EpisodeEntity) -> Unit,
+  getAnimeById: suspend (Long) -> AnimeEntity?,
+  updateAnimeLastPlayedAt: suspend (Long, Long) -> Unit,
+  deleteEpisodesByIds: suspend (List<Long>) -> Unit,
+  deleteEmptyAnime: suspend () -> Unit,
+  recalculateAllEpisodeCounts: suspend () -> Unit,
+  markCleanupDone: suspend () -> Unit
+): Int {
+  val allEpisodes = loadAllEpisodes()
+  if (allEpisodes.isEmpty()) {
+    markCleanupDone()
+    return 0
+  }
+
+  val scannedByUri = scannedFiles.associateBy { it.fileUri }
+  val scannedUris = scannedByUri.keys
+
+  val resolvedSizesByEpisodeId = HashMap<Long, Long>(allEpisodes.size)
+  for (ep in allEpisodes) {
+    val resolvedSize = when {
+      ep.fileSize > 0L -> ep.fileSize
+      else -> {
+        val fromScan = scannedByUri[ep.fileUri]?.fileSize ?: 0L
+        if (fromScan > 0L) fromScan else resolveFileSize(ep.fileUri)
+      }
+    }
+    resolvedSizesByEpisodeId[ep.id] = resolvedSize
+  }
+
+  val groups = allEpisodes.groupBy { ep ->
+    val resolvedSize = resolvedSizesByEpisodeId[ep.id] ?: 0L
+    val parentName = MediaStoreScanner.extractParentFolderName(ep.folderPath)
+    MediaStoreScanner.buildSafetyDedupKey(
+      fileName = ep.fileName,
+      fileSize = resolvedSize,
+      parentFolderName = parentName
+    )
+  }
+
+  val idsToDelete = mutableListOf<Long>()
+
+  for ((_, group) in groups) {
+    if (group.size < 2) {
+      val single = group.first()
+      val resolvedSize = resolvedSizesByEpisodeId[single.id] ?: 0L
+      if (single.fileSize == 0L && resolvedSize > 0L) {
+        updateEpisode(single.copy(fileSize = resolvedSize))
+      }
+      continue
+    }
+
+    val distinctUris = group.mapTo(HashSet()) { it.fileUri }
+    if (distinctUris.size < 2) continue
+
+    val kept = selectEpisodeToKeep(group, scannedUris)
+    val others = group.filter { it.id != kept.id }
+    val resolvedSize = resolvedSizesByEpisodeId[kept.id] ?: 0L
+    val mergedKept = mergeDuplicateEpisodeFields(kept, others, resolvedSize)
+
+    for (other in others) {
+      reassignBookmarks(other.id, kept.id, kept.animeId)
+      idsToDelete.add(other.id)
+    }
+
+    updateEpisode(mergedKept)
+    if (mergedKept.lastPlayedAt > 0L) {
+      val keptAnime = getAnimeById(kept.animeId)
+      if (keptAnime != null && mergedKept.lastPlayedAt > keptAnime.lastPlayedAt) {
+        updateAnimeLastPlayedAt(kept.animeId, mergedKept.lastPlayedAt)
+      }
+    }
+  }
+
+  if (idsToDelete.isNotEmpty()) {
+    idsToDelete.chunked(500).forEach { chunk ->
+      deleteEpisodesByIds(chunk)
+    }
+    deleteEmptyAnime()
+    recalculateAllEpisodeCounts()
+  }
+
+  markCleanupDone()
+  return idsToDelete.size
+}
 
 @Singleton
 class AnimeRepository @Inject constructor(
@@ -106,28 +261,56 @@ class AnimeRepository @Inject constructor(
   suspend fun scanConfiguredFolders(): ScanSummary = withContext(Dispatchers.IO) {
     scanMutex.withLock {
       val settings = settingsDataStore.settingsFlow.first()
-      val folderSignature = settings.scanFolders to settings.scanTreeUris
+      var effectiveScanFolders = settings.scanFolders
+
+      if (!settings.duplicateEpisodeCleanupDone &&
+        settings.scanTreeUris.isNotEmpty() &&
+        settings.scanFolders.isNotEmpty()
+      ) {
+        val overlappingTreeRelPaths = settings.scanTreeUris
+          .mapNotNull { MediaStoreScanner.extractRelativePathFromTreeUri(it)?.trim()?.trim('/')?.lowercase() }
+          .filter { it.isNotBlank() }
+          .toSet()
+        val matchingScanFolders = settings.scanFolders.filter {
+          it.trim().trim('/').lowercase() in overlappingTreeRelPaths
+        }.toSet()
+        if (matchingScanFolders.isNotEmpty()) {
+          settingsDataStore.removeScanFoldersMatchingPaths(overlappingTreeRelPaths)
+          effectiveScanFolders = settings.scanFolders - matchingScanFolders
+        }
+      }
+
+      val folderSignature = effectiveScanFolders to settings.scanTreeUris
       lastScannedFolderSignature = folderSignature
 
-      val existingEpisodes = episodeDao.getAllSync()
-      if (settings.scanFolders.isEmpty() && settings.scanTreeUris.isEmpty() && existingEpisodes.isEmpty()) {
+      val initialEpisodes = episodeDao.getAllSync()
+      if (effectiveScanFolders.isEmpty() && settings.scanTreeUris.isEmpty() && initialEpisodes.isEmpty()) {
+        if (!settings.duplicateEpisodeCleanupDone) {
+          settingsDataStore.setDuplicateEpisodeCleanupDone(true)
+        }
         return@withLock ScanSummary(animeCount = 0, episodeCount = 0)
       }
 
       _isScanning.value = true
       try {
         val scannedFiles = scanner.scanConfiguredFolders(
-          allowedFolders = settings.scanFolders,
+          allowedFolders = effectiveScanFolders,
           treeUris = settings.scanTreeUris
         )
 
+        var cleanupRemovedCount = 0
+        if (!settings.duplicateEpisodeCleanupDone) {
+          cleanupRemovedCount = runOneTimeDuplicateCleanup(scannedFiles)
+        }
+
+        val existingEpisodes = episodeDao.getAllSync()
         val existingEpisodesByUri = existingEpisodes.associateBy { it.fileUri }
         val existingAnimeAll = animeDao.getAllSync()
         val existingAnimeById = existingAnimeAll.associateBy { it.id }
         val existingAnimeByTitle = existingAnimeAll.associateBy { it.title.lowercase() }
 
         // Group scanned files by resolved title, preserving any user-edited anime title.
-        val groupedByTitleKey = linkedMapOf<String, MutableList<com.example.data.scanner.ScannedVideoFile>>()
+        val groupedByTitleKey = linkedMapOf<String, MutableList<ScannedVideoFile>>()
         val displayTitleForKey = mutableMapOf<String, String>()
         for (file in scannedFiles) {
           val existingEp = existingEpisodesByUri[file.fileUri]
@@ -210,8 +393,8 @@ class AnimeRepository @Inject constructor(
             animeCount = existingAnimeAll.size,
             episodeCount = existingEpisodes.size,
             addedEpisodesCount = 0,
-            removedEpisodesCount = 0,
-            hasChanges = false
+            removedEpisodesCount = cleanupRemovedCount,
+            hasChanges = cleanupRemovedCount > 0
           )
         }
 
@@ -296,12 +479,14 @@ class AnimeRepository @Inject constructor(
             if (existingEp != null) {
               val nextDuration = if (file.durationMs > 0L && existingEp.durationMs == 0L) file.durationMs else existingEp.durationMs
               val nextSub = existingEp.subtitleUri ?: file.subtitleUri
+              val nextFileSize = if (file.fileSize > 0L) file.fileSize else existingEp.fileSize
               if (existingEp.animeId != animeId ||
                 existingEp.number != file.parsedInfo.episodeNumber ||
                 existingEp.fileName != file.fileName ||
                 existingEp.folderPath != file.folderPath ||
                 existingEp.durationMs != nextDuration ||
-                existingEp.subtitleUri != nextSub
+                existingEp.subtitleUri != nextSub ||
+                existingEp.fileSize != nextFileSize
               ) {
                 episodeDao.update(
                   existingEp.copy(
@@ -310,7 +495,8 @@ class AnimeRepository @Inject constructor(
                     fileName = file.fileName,
                     folderPath = file.folderPath,
                     durationMs = nextDuration,
-                    subtitleUri = nextSub
+                    subtitleUri = nextSub,
+                    fileSize = nextFileSize
                   )
                 )
               }
@@ -326,7 +512,8 @@ class AnimeRepository @Inject constructor(
                   lastPositionMs = 0L,
                   isWatched = false,
                   subtitleUri = file.subtitleUri,
-                  lastPlayedAt = 0L
+                  lastPlayedAt = 0L,
+                  fileSize = file.fileSize
                 )
               )
             }
@@ -393,13 +580,31 @@ class AnimeRepository @Inject constructor(
           animeCount = groupedByTitleKey.size,
           episodeCount = scannedFiles.size,
           addedEpisodesCount = newFilesCount,
-          removedEpisodesCount = missingEpisodes.size,
+          removedEpisodesCount = missingEpisodes.size + cleanupRemovedCount,
           hasChanges = true
         )
       } finally {
         _isScanning.value = false
       }
     }
+  }
+
+  internal suspend fun runOneTimeDuplicateCleanup(scannedFiles: List<ScannedVideoFile>): Int {
+    return executeDuplicateEpisodeCleanup(
+      scannedFiles = scannedFiles,
+      loadAllEpisodes = { episodeDao.getAllSync() },
+      resolveFileSize = { uri -> scanner.resolveFileSize(uri) },
+      reassignBookmarks = { sourceEpisodeId, targetEpisodeId, targetAnimeId ->
+        bookmarkDao.reassignEpisodeBookmarks(sourceEpisodeId, targetEpisodeId, targetAnimeId)
+      },
+      updateEpisode = { episode -> episodeDao.update(episode) },
+      getAnimeById = { animeId -> animeDao.getById(animeId) },
+      updateAnimeLastPlayedAt = { animeId, timestamp -> animeDao.updateLastPlayedAt(animeId, timestamp) },
+      deleteEpisodesByIds = { ids -> episodeDao.deleteByIds(ids) },
+      deleteEmptyAnime = { animeDao.deleteEmptyAnime() },
+      recalculateAllEpisodeCounts = { animeDao.recalculateAllEpisodeCounts() },
+      markCleanupDone = { settingsDataStore.setDuplicateEpisodeCleanupDone(true) }
+    )
   }
 
   suspend fun savePlaybackProgress(

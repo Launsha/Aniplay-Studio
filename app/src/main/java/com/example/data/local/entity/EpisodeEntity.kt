@@ -37,5 +37,6 @@ data class EpisodeEntity(
   val outroStartMs: Long = -1L,
   val outroEndMs: Long = -1L,
   val introOutroSource: String = "",
-  val introOutroChecked: Boolean = false
+  val introOutroChecked: Boolean = false,
+  val fileSize: Long = 0L
 )

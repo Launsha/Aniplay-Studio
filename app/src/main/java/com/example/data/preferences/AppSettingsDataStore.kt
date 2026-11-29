@@ -24,6 +24,7 @@ data class AppSettings(
   val scanFolders: Set<String> = emptySet(),
   val scanTreeUris: Set<String> = emptySet(),
   val autoEnrichMal: Boolean = true,
+  val duplicateEpisodeCleanupDone: Boolean = false,
 
   // Onboarding & Celebrations
   val hasCompletedOnboarding: Boolean = false,
@@ -114,6 +115,7 @@ class AppSettingsDataStore @Inject constructor(
     val SCAN_FOLDERS = stringSetPreferencesKey("scan_folders")
     val SCAN_TREE_URIS = stringSetPreferencesKey("scan_tree_uris")
     val AUTO_ENRICH_MAL = booleanPreferencesKey("auto_enrich_mal")
+    val DUPLICATE_EPISODE_CLEANUP_DONE = booleanPreferencesKey("duplicate_episode_cleanup_done")
     val HAS_COMPLETED_ONBOARDING = booleanPreferencesKey("has_completed_onboarding")
     val CELEBRATED_MILESTONES = stringSetPreferencesKey("celebrated_milestones")
 
@@ -195,6 +197,7 @@ class AppSettingsDataStore @Inject constructor(
       scanFolders = prefs[Keys.SCAN_FOLDERS] ?: emptySet(),
       scanTreeUris = prefs[Keys.SCAN_TREE_URIS] ?: emptySet(),
       autoEnrichMal = prefs[Keys.AUTO_ENRICH_MAL] ?: true,
+      duplicateEpisodeCleanupDone = prefs[Keys.DUPLICATE_EPISODE_CLEANUP_DONE] ?: false,
       hasCompletedOnboarding = prefs[Keys.HAS_COMPLETED_ONBOARDING] ?: false,
       celebratedMilestones = prefs[Keys.CELEBRATED_MILESTONES] ?: emptySet(),
       themeMode = prefs[Keys.THEME_MODE] ?: "dark",
@@ -275,10 +278,30 @@ class AppSettingsDataStore @Inject constructor(
     }
   }
 
+  suspend fun addScanTreeUri(treeUri: String) {
+    val clean = treeUri.trim()
+    if (clean.isBlank()) return
+    context.dataStore.edit { prefs ->
+      val currentTrees = prefs[Keys.SCAN_TREE_URIS] ?: emptySet()
+      prefs[Keys.SCAN_TREE_URIS] = currentTrees + clean
+    }
+  }
+
   suspend fun removeScanFolder(folderPath: String) {
     context.dataStore.edit { prefs ->
       val current = prefs[Keys.SCAN_FOLDERS] ?: emptySet()
       prefs[Keys.SCAN_FOLDERS] = current - folderPath
+    }
+  }
+
+  suspend fun removeScanFoldersMatchingPaths(normalizedPaths: Set<String>) {
+    if (normalizedPaths.isEmpty()) return
+    context.dataStore.edit { prefs ->
+      val current = prefs[Keys.SCAN_FOLDERS] ?: emptySet()
+      val filtered = current.filterNot { it.trim().trim('/').lowercase() in normalizedPaths }.toSet()
+      if (filtered.size != current.size) {
+        prefs[Keys.SCAN_FOLDERS] = filtered
+      }
     }
   }
 
@@ -287,6 +310,10 @@ class AppSettingsDataStore @Inject constructor(
       val current = prefs[Keys.SCAN_TREE_URIS] ?: emptySet()
       prefs[Keys.SCAN_TREE_URIS] = current - treeUri
     }
+  }
+
+  suspend fun setDuplicateEpisodeCleanupDone(done: Boolean) {
+    context.dataStore.edit { prefs -> prefs[Keys.DUPLICATE_EPISODE_CLEANUP_DONE] = done }
   }
 
   suspend fun setOnboardingCompleted(completed: Boolean) {

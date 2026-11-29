@@ -161,8 +161,7 @@ class SettingsViewModel @Inject constructor(
 
   fun addFolderFromTreeUri(uriString: String) {
     viewModelScope.launch {
-      val rel = MediaStoreScanner.extractRelativePathFromTreeUri(uriString)
-      settingsDataStore.addScanFolder(relativePath = rel ?: "", treeUri = uriString)
+      settingsDataStore.addScanTreeUri(uriString)
     }
   }
 
