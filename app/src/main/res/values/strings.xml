@@ -616,4 +616,36 @@
     <string name="stats_tap_badge_hint">Ketuk lencana untuk melihat keterangan.</string>
     <string name="detail_use_video_frame">Gunakan frame video</string>
     <string name="settings_destructive_section">Kelola data</string>
+
+    <!-- Panel alat pemutar ringkas -->
+    <string name="player_tools_tab_quick">Cepat</string>
+    <string name="player_tools_tab_audio">Audio</string>
+    <string name="player_tools_tab_subtitle">Subtitle</string>
+    <string name="player_tools_tab_video">Video</string>
+    <string name="player_tile_ab_repeat">Titik A-B</string>
+    <string name="player_tile_sleep_timer">Timer tidur</string>
+    <string name="player_tile_bookmark">Tandai momen</string>
+    <string name="player_tile_jump">Lompat ke waktu</string>
+    <string name="player_tile_screenshot">Tangkapan layar</string>
+    <string name="player_tile_media_info">Info media</string>
+    <string name="player_tile_pip">Jendela mengambang</string>
+    <string name="player_tile_bg_audio">Audio latar</string>
+    <string name="player_ab_dialog_title">Titik A-B &amp; pengulangan</string>
+    <string name="player_delay_audio_label">Jeda audio</string>
+    <string name="player_delay_subtitle_label">Jeda subtitle</string>
+    <string name="player_delay_value_ms">%1$s ms</string>
+    <string name="player_delay_minus_cd">Kurangi jeda 50 ms</string>
+    <string name="player_delay_plus_cd">Tambah jeda 50 ms</string>
+    <string name="player_sub_pick_file_short">Pilih file</string>
+    <string name="player_sub_size_short">Ukuran</string>
+    <string name="player_sub_style_short">Gaya</string>
+    <string name="player_sub_size_xlarge_short">Ekstra</string>
+    <string name="player_sub_style_bold_short">Tebal</string>
+    <string name="player_sub_style_outline_short">Tepi</string>
+    <string name="player_sub_style_bg_short">Latar</string>
+    <string name="player_aspect_fit_short">Sesuai</string>
+    <string name="player_aspect_fill_short">Penuh</string>
+    <string name="player_aspect_16_9_short">16:9</string>
+    <string name="player_aspect_4_3_short">4:3</string>
+    <string name="player_aspect_21_9_short">21:9</string>
 </resources>

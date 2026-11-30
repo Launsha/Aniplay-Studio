@@ -104,6 +104,7 @@ class VlcPlayerController(
   private var currentAspectRatioMode: String = "fit"
   private var activeHardwareMode: String = "auto"
   private var appliedInitialTracksForCurrentMedia = false
+  private var pendingPauseAfterStart = false
   private var lastOpenRequest: OpenRequest? = null
 
   private var audioFocusRequest: AudioFocusRequest? = null
@@ -296,6 +297,16 @@ class VlcPlayerController(
           refreshTracksInternal()
           refreshChaptersInternal()
           refreshMediaInfoInternal()
+          if (pendingPauseAfterStart) {
+            pendingPauseAfterStart = false
+            runCatching {
+              if (player.isPlaying) {
+                player.pause()
+              }
+            }
+            _isPlaying.value = false
+            abandonAudioFocus()
+          }
         }
       }
       MediaPlayer.Event.Paused -> {
@@ -371,6 +382,67 @@ class VlcPlayerController(
     subtitleFontSizeSp = fontSizeSp
     subtitleColorPreset = colorPreset
     subtitleBackgroundBox = backgroundBox
+  }
+
+  fun updateSubtitleAppearanceLive(
+    fontSizeSp: Int,
+    colorPreset: String,
+    backgroundBox: Boolean,
+    bold: Boolean,
+    outline: Boolean
+  ) {
+    if (isDisposed) return
+    val changed =
+      this.subtitleFontSizeSp != fontSizeSp ||
+        this.subtitleColorPreset != colorPreset ||
+        this.subtitleBackgroundBox != backgroundBox ||
+        this.subtitleBold != bold ||
+        this.subtitleOutline != outline
+    this.subtitleFontSizeSp = fontSizeSp
+    this.subtitleColorPreset = colorPreset
+    this.subtitleBackgroundBox = backgroundBox
+    this.subtitleBold = bold
+    this.subtitleOutline = outline
+    if (!changed) return
+
+    val req = lastOpenRequest ?: return
+    if (libVLC == null && mediaPlayer == null) return
+
+    val resumePos = _positionMs.value.coerceAtLeast(0L)
+    val wasPlaying = _isPlaying.value
+
+    val oldPlayer = mediaPlayer
+    if (oldPlayer != null) {
+      runCatching { oldPlayer.setEventListener(null) }
+      runCatching { oldPlayer.setEqualizer(null) }
+      runCatching { oldPlayer.stop() }
+      if (isViewAttachedToPlayer) {
+        runCatching { oldPlayer.detachViews() }
+        isViewAttachedToPlayer = false
+      }
+      runCatching { oldPlayer.release() }
+    }
+    mediaPlayer = null
+    runCatching { libVLC?.release() }
+    libVLC = null
+    closeCurrentPfd()
+
+    openMediaInternal(
+      request = req.copy(
+        startPositionMs = resumePos,
+        playbackSpeed = pendingSpeed,
+        hardwareAccelerationMode = activeHardwareMode,
+        preferredAudioLanguage = pendingPreferredAudioLang,
+        subtitlesEnabled = pendingSubtitlesEnabled,
+        externalSubtitleUri = pendingExternalSubUri,
+        subtitleDelayMs = pendingSubtitleDelayMs,
+        audioDelayMs = pendingAudioDelayMs,
+        equalizerPreset = pendingEqPreset,
+        audioBoostPercent = pendingAudioBoostPercent,
+        aspectRatioMode = currentAspectRatioMode
+      ),
+      pauseAfterStart = !wasPlaying
+    )
   }
 
   fun configureVlcOptions(
@@ -497,8 +569,6 @@ class VlcPlayerController(
     aspectRatioMode: String
   ) {
     if (isDisposed) return
-    val (vlc, player) = ensureInitialized()
-
     val request = OpenRequest(
       fileUri = fileUri,
       startPositionMs = startPositionMs,
@@ -514,6 +584,15 @@ class VlcPlayerController(
       audioBoostPercent = audioBoostPercent,
       aspectRatioMode = aspectRatioMode
     )
+    openMediaInternal(request, pauseAfterStart = false)
+  }
+
+  private fun openMediaInternal(
+    request: OpenRequest,
+    pauseAfterStart: Boolean
+  ) {
+    if (isDisposed) return
+    val (vlc, player) = ensureInitialized()
     lastOpenRequest = request
 
     runCatching { player.stop() }
@@ -528,36 +607,38 @@ class VlcPlayerController(
     _currentChapterIndex.value = -1
     _mediaInfo.value = VlcMediaInfo()
 
-    pendingSeekMs = startPositionMs.coerceAtLeast(0L)
+    pendingPauseAfterStart = pauseAfterStart
+    pendingSeekMs = request.startPositionMs.coerceAtLeast(0L)
     _positionMs.value = if (pendingSeekMs > 0L) pendingSeekMs else 0L
     _durationMs.value = 0L
-    pendingSpeed = playbackSpeed
-    pendingPreferredAudioLang = preferredAudioLanguage
-    pendingSubtitlesEnabled = subtitlesEnabled
-    pendingExternalSubUri = externalSubtitleUri
-    pendingSubtitleDelayMs = subtitleDelayMs
-    pendingAudioDelayMs = audioDelayMs
-    pendingEqPreset = equalizerPreset
-    pendingAudioBoostPercent = audioBoostPercent
-    currentAspectRatioMode = aspectRatioMode
-    activeHardwareMode = hardwareAccelerationMode
+    pendingSpeed = request.playbackSpeed
+    pendingPreferredAudioLang = request.preferredAudioLanguage
+    pendingSubtitlesEnabled = request.subtitlesEnabled
+    pendingExternalSubUri = request.externalSubtitleUri
+    pendingSubtitleDelayMs = request.subtitleDelayMs
+    pendingAudioDelayMs = request.audioDelayMs
+    pendingEqPreset = request.equalizerPreset
+    pendingAudioBoostPercent = request.audioBoostPercent
+    currentAspectRatioMode = request.aspectRatioMode
+    activeHardwareMode = request.hardwareAccelerationMode
     savedVideoTrackId = -1
     appliedInitialTracksForCurrentMedia = false
 
-    val media = createMediaFromUri(vlc, fileUri)
+    val media = createMediaFromUri(vlc, request.fileUri)
     if (media == null) {
+      pendingPauseAfterStart = false
       _isBuffering.value = false
       _error.value = "cannot_open_uri"
       return
     }
 
-    when (hardwareAccelerationMode) {
+    when (request.hardwareAccelerationMode) {
       "hardware" -> media.setHWDecoderEnabled(true, true)
       "software" -> media.setHWDecoderEnabled(false, false)
       else -> media.setHWDecoderEnabled(true, false)
     }
 
-    val cachingMs = when (bufferProfile) {
+    val cachingMs = when (request.bufferProfile) {
       "low_ram" -> 300
       "high" -> 1500
       else -> 600
@@ -571,6 +652,7 @@ class VlcPlayerController(
       player.play()
     }.onFailure {
       runCatching { media.release() }
+      pendingPauseAfterStart = false
       _isBuffering.value = false
       _error.value = "vlc_start_failed"
     }

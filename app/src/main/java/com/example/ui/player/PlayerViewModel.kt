@@ -66,7 +66,10 @@ data class PlayerUiState(
   val preferredAudioLanguage: String = "jpn",
   val subtitleFontSizeSp: Int = 18,
   val subtitleColorPreset: String = "white",
+  val subtitleBold: Boolean = false,
+  val subtitleOutline: Boolean = true,
   val subtitleBackgroundBox: Boolean = true,
+  val lastPlayerToolsTab: String = "cepat",
   val seekJumpSeconds: Int = 10,
   val rewindSeconds: Int = 10,
   val forwardSeconds: Int = 10,
@@ -208,7 +211,10 @@ class PlayerViewModel @Inject constructor(
           preferredAudioLanguage = settings.preferredAudioLanguage,
           subtitleFontSizeSp = settings.subtitleFontSizeSp,
           subtitleColorPreset = settings.subtitleColorPreset,
+          subtitleBold = settings.subtitleBold,
+          subtitleOutline = settings.subtitleOutline,
           subtitleBackgroundBox = settings.subtitleBackgroundBox,
+          lastPlayerToolsTab = settings.lastPlayerToolsTab,
           seekJumpSeconds = settings.rewindSeconds,
           rewindSeconds = settings.rewindSeconds,
           forwardSeconds = settings.forwardSeconds,
@@ -349,9 +355,60 @@ class PlayerViewModel @Inject constructor(
     val order = listOf("fit", "fill", "16_9", "4_3", "21_9")
     val current = _uiState.value.aspectRatioMode
     val next = order[(order.indexOf(current) + 1) % order.size]
-    _uiState.update { it.copy(aspectRatioMode = next) }
-    controller.setAspectRatioMode(next)
+    setAspectRatioMode(next)
     return next
+  }
+
+  fun setAspectRatioMode(mode: String) {
+    _uiState.update { it.copy(aspectRatioMode = mode) }
+    controller.setAspectRatioMode(mode)
+  }
+
+  fun setLastPlayerToolsTab(tab: String) {
+    _uiState.update { it.copy(lastPlayerToolsTab = tab) }
+    viewModelScope.launch { settingsDataStore.setLastPlayerToolsTab(tab) }
+  }
+
+  fun setSubtitleFontSizeSp(sizeSp: Int) {
+    val clamped = sizeSp.coerceIn(12, 32)
+    _uiState.update { it.copy(subtitleFontSizeSp = clamped) }
+    applyLiveSubtitleAppearance()
+    viewModelScope.launch { settingsDataStore.setSubtitleFontSizeSp(clamped) }
+  }
+
+  fun setSubtitleColorPreset(color: String) {
+    _uiState.update { it.copy(subtitleColorPreset = color) }
+    applyLiveSubtitleAppearance()
+    viewModelScope.launch { settingsDataStore.setSubtitleColorPreset(color) }
+  }
+
+  fun setSubtitleBold(bold: Boolean) {
+    _uiState.update { it.copy(subtitleBold = bold) }
+    applyLiveSubtitleAppearance()
+    viewModelScope.launch { settingsDataStore.setSubtitleBold(bold) }
+  }
+
+  fun setSubtitleOutline(outline: Boolean) {
+    _uiState.update { it.copy(subtitleOutline = outline) }
+    applyLiveSubtitleAppearance()
+    viewModelScope.launch { settingsDataStore.setSubtitleOutline(outline) }
+  }
+
+  fun setSubtitleBackgroundBox(enabled: Boolean) {
+    _uiState.update { it.copy(subtitleBackgroundBox = enabled) }
+    applyLiveSubtitleAppearance()
+    viewModelScope.launch { settingsDataStore.setSubtitleBackgroundBox(enabled) }
+  }
+
+  private fun applyLiveSubtitleAppearance() {
+    val s = _uiState.value
+    controller.updateSubtitleAppearanceLive(
+      fontSizeSp = s.subtitleFontSizeSp,
+      colorPreset = s.subtitleColorPreset,
+      backgroundBox = s.subtitleBackgroundBox,
+      bold = s.subtitleBold,
+      outline = s.subtitleOutline
+    )
   }
 
   fun setEqualizerPreset(preset: String) {

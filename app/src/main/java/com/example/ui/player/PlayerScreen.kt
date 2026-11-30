@@ -199,6 +199,8 @@ fun PlayerScreen(
   var showSpeedMenu by remember { mutableStateOf(false) }
   var showTrackDialog by remember { mutableStateOf(false) }
   var showToolsDialog by remember { mutableStateOf(false) }
+  var showAbRepeatDialog by remember { mutableStateOf(false) }
+  var showSleepTimerDialog by remember { mutableStateOf(false) }
   var showIntroOutroDialog by remember { mutableStateOf(false) }
   var showJumpToTimeDialog by remember { mutableStateOf(false) }
   var showMediaInfoDialog by remember { mutableStateOf(false) }
@@ -475,6 +477,8 @@ fun PlayerScreen(
     showSpeedMenu,
     showTrackDialog,
     showToolsDialog,
+    showAbRepeatDialog,
+    showSleepTimerDialog,
     showIntroOutroDialog,
     showJumpToTimeDialog,
     showMediaInfoDialog,
@@ -490,6 +494,8 @@ fun PlayerScreen(
       !showSpeedMenu &&
       !showTrackDialog &&
       !showToolsDialog &&
+      !showAbRepeatDialog &&
+      !showSleepTimerDialog &&
       !showIntroOutroDialog &&
       !showJumpToTimeDialog &&
       !showMediaInfoDialog &&
@@ -547,6 +553,8 @@ fun PlayerScreen(
     if (isScreenLocked) {
       isScreenLocked = false
       controlsVisible = true
+    } else if (showToolsDialog) {
+      showToolsDialog = false
     } else {
       exitPlayer()
     }
@@ -1602,6 +1610,101 @@ fun PlayerScreen(
         }
       }
     }
+
+    if (showToolsDialog) {
+      val bookmarkSavedFmt = stringResource(R.string.player_bookmark_saved)
+      val screenshotSavedMsg = stringResource(R.string.player_screenshot_saved)
+      val screenshotFailedMsg = stringResource(R.string.player_screenshot_failed)
+      PlayerToolsPanel(
+        maxWidth = maxWidth,
+        maxHeight = maxHeight,
+        selectedTabKey = state.lastPlayerToolsTab,
+        onSelectTab = viewModel::setLastPlayerToolsTab,
+        eqPreset = state.audioEqualizerPreset,
+        audioBoostPercent = state.audioBoostPercent,
+        sleepMinutesRemaining = sleepSecondsLeft?.let { ((it + 59) / 60).coerceAtLeast(1) },
+        sleepOnEpisodeEnd = sleepOnEpisodeEnd,
+        repeatMode = state.repeatMode,
+        abPointAMs = abPointAMs,
+        abPointBMs = abPointBMs,
+        subtitleTracks = subTrackOptions,
+        subtitleDelayMs = state.subtitleDelayMs,
+        subtitleFontSizeSp = state.subtitleFontSizeSp,
+        subtitleColorPreset = state.subtitleColorPreset,
+        subtitleBold = state.subtitleBold,
+        subtitleOutline = state.subtitleOutline,
+        subtitleBackgroundBox = state.subtitleBackgroundBox,
+        audioDelayMs = state.audioDelayMs,
+        aspectRatioMode = state.aspectRatioMode,
+        nightDimmerPercent = state.nightDimmerPercent,
+        autoSkipIntro = state.autoSkipIntro,
+        autoSkipOutro = state.autoSkipOutro,
+        backgroundAudioPlay = state.backgroundAudioPlay,
+        canUsePip = state.enablePictureInPicture && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O,
+        onSelectEqPreset = viewModel::setEqualizerPreset,
+        onChangeAudioBoost = viewModel::setAudioBoostPercent,
+        onSelectSubtitleTrack = { opt -> viewModel.selectSubtitleTrack(opt.id) },
+        onPickExternalSubtitle = {
+          subtitlePickerLauncher.launch(
+            arrayOf(
+              "application/x-subrip",
+              "text/plain",
+              "text/x-ssa",
+              "application/octet-stream",
+              "*/*"
+            )
+          )
+        },
+        onChangeSubtitleDelay = viewModel::setSubtitleDelayMs,
+        onChangeSubtitleFontSize = viewModel::setSubtitleFontSizeSp,
+        onChangeSubtitleColor = viewModel::setSubtitleColorPreset,
+        onToggleSubtitleBold = viewModel::setSubtitleBold,
+        onToggleSubtitleOutline = viewModel::setSubtitleOutline,
+        onToggleSubtitleBackground = viewModel::setSubtitleBackgroundBox,
+        onChangeAudioDelay = viewModel::setAudioDelayMs,
+        onSelectAspectRatio = viewModel::setAspectRatioMode,
+        onChangeNightDimmer = viewModel::setNightDimmerPercent,
+        onToggleAutoSkipIntro = viewModel::setAutoSkipIntro,
+        onToggleAutoSkipOutro = viewModel::setAutoSkipOutro,
+        onToggleBackgroundAudio = viewModel::setBackgroundAudioPlay,
+        onOpenAbRepeatDialog = {
+          showToolsDialog = false
+          showAbRepeatDialog = true
+        },
+        onOpenSleepTimerDialog = {
+          showToolsDialog = false
+          showSleepTimerDialog = true
+        },
+        onOpenIntroOutroScanner = { showIntroOutroDialog = true },
+        onOpenJumpToTime = { showJumpToTimeDialog = true },
+        onOpenMediaInfo = { showMediaInfoDialog = true },
+        onCaptureScreenshot = {
+          val pos = controller.positionMs.value.coerceAtLeast(0L)
+          coroutineScope.launch {
+            val ok = viewModel.captureFrameToPictures(pos)
+            feedbackToastText = if (ok) screenshotSavedMsg else screenshotFailedMsg
+          }
+        },
+        onAddBookmark = {
+          val pos = controller.positionMs.value.coerceAtLeast(0L)
+          val formatted = TimeFormatters.formatDuration(pos)
+          viewModel.addBookmarkAt(pos, "${state.animeTitle} ($formatted)")
+          feedbackToastText = String.format(bookmarkSavedFmt, formatted)
+        },
+        onEnterPip = {
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            runCatching {
+              activity?.enterPictureInPictureMode(
+                PictureInPictureParams.Builder()
+                  .setAspectRatio(Rational(16, 9))
+                  .build()
+              )
+            }
+          }
+        },
+        onDismiss = { showToolsDialog = false }
+      )
+    }
   }
 
   if (showTrackDialog) {
@@ -1629,38 +1732,12 @@ fun PlayerScreen(
     )
   }
 
-  if (showToolsDialog) {
-    val bookmarkSavedFmt = stringResource(R.string.player_bookmark_saved)
+  if (showAbRepeatDialog) {
     val abPointAToastFmt = stringResource(R.string.player_ab_point_a_toast)
-    val screenshotSavedMsg = stringResource(R.string.player_screenshot_saved)
-    val screenshotFailedMsg = stringResource(R.string.player_screenshot_failed)
-    VlcToolsDialog(
-      eqPreset = state.audioEqualizerPreset,
-      audioBoostPercent = state.audioBoostPercent,
-      sleepMinutesRemaining = sleepSecondsLeft?.let { ((it + 59) / 60).coerceAtLeast(1) },
-      sleepOnEpisodeEnd = sleepOnEpisodeEnd,
-      repeatMode = state.repeatMode,
+    AbRepeatDialog(
       abPointAMs = abPointAMs,
       abPointBMs = abPointBMs,
-      subtitleDelayMs = state.subtitleDelayMs,
-      audioDelayMs = state.audioDelayMs,
-      nightDimmerPercent = state.nightDimmerPercent,
-      autoSkipIntro = state.autoSkipIntro,
-      autoSkipOutro = state.autoSkipOutro,
-      backgroundAudioPlay = state.backgroundAudioPlay,
-      canUsePip = state.enablePictureInPicture && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O,
-      chaptersCount = chapterOptions.size,
-      onSelectEqPreset = viewModel::setEqualizerPreset,
-      onChangeAudioBoost = viewModel::setAudioBoostPercent,
-      onSelectSleepMinutes = { mins ->
-        sleepOnEpisodeEnd = false
-        sleepSecondsLeft = mins?.times(60)
-      },
-      onSelectSleepEndOfEpisode = {
-        sleepSecondsLeft = null
-        sleepOnEpisodeEnd = true
-      },
-      onSelectRepeatMode = viewModel::setRepeatMode,
+      repeatMode = state.repeatMode,
       onSetAbPointA = {
         val pos = controller.positionMs.value.coerceAtLeast(0L)
         abPointAMs = pos
@@ -1677,41 +1754,24 @@ fun PlayerScreen(
         abPointAMs = null
         abPointBMs = null
       },
-      onChangeSubtitleDelay = viewModel::setSubtitleDelayMs,
-      onChangeAudioDelay = viewModel::setAudioDelayMs,
-      onChangeNightDimmer = viewModel::setNightDimmerPercent,
-      onToggleAutoSkipIntro = viewModel::setAutoSkipIntro,
-      onToggleAutoSkipOutro = viewModel::setAutoSkipOutro,
-      onToggleBackgroundAudio = viewModel::setBackgroundAudioPlay,
-      onOpenIntroOutroScanner = { showIntroOutroDialog = true },
-      onOpenChapters = { showChaptersDialog = true },
-      onOpenJumpToTime = { showJumpToTimeDialog = true },
-      onOpenMediaInfo = { showMediaInfoDialog = true },
-      onCaptureScreenshot = {
-        val pos = controller.positionMs.value.coerceAtLeast(0L)
-        coroutineScope.launch {
-          val ok = viewModel.captureFrameToPictures(pos)
-          feedbackToastText = if (ok) screenshotSavedMsg else screenshotFailedMsg
-        }
+      onSelectRepeatMode = viewModel::setRepeatMode,
+      onDismiss = { showAbRepeatDialog = false }
+    )
+  }
+
+  if (showSleepTimerDialog) {
+    SleepTimerDialog(
+      sleepMinutesRemaining = sleepSecondsLeft?.let { ((it + 59) / 60).coerceAtLeast(1) },
+      sleepOnEpisodeEnd = sleepOnEpisodeEnd,
+      onSelectSleepMinutes = { mins ->
+        sleepOnEpisodeEnd = false
+        sleepSecondsLeft = mins?.times(60)
       },
-      onAddBookmark = {
-        val pos = controller.positionMs.value.coerceAtLeast(0L)
-        val formatted = TimeFormatters.formatDuration(pos)
-        viewModel.addBookmarkAt(pos, "${state.animeTitle} ($formatted)")
-        feedbackToastText = String.format(bookmarkSavedFmt, formatted)
+      onSelectSleepEndOfEpisode = {
+        sleepSecondsLeft = null
+        sleepOnEpisodeEnd = true
       },
-      onEnterPip = {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-          runCatching {
-            activity?.enterPictureInPictureMode(
-              PictureInPictureParams.Builder()
-                .setAspectRatio(Rational(16, 9))
-                .build()
-            )
-          }
-        }
-      },
-      onDismiss = { showToolsDialog = false }
+      onDismiss = { showSleepTimerDialog = false }
     )
   }
 

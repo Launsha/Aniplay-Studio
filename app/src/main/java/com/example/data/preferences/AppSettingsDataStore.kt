@@ -98,6 +98,7 @@ data class AppSettings(
   val defaultRepeatMode: String = "off", // off, one, all
   val subtitleDelayMs: Int = 0, // -5000..5000
   val audioDelayMs: Int = 0, // -5000..5000
+  val lastPlayerToolsTab: String = "cepat", // cepat, audio, subtitle, video
 
   // MyAnimeList Account Metadata (tokens are encrypted separately in MalTokenCryptoStore)
   val malClientId: String = "",
@@ -180,6 +181,7 @@ class AppSettingsDataStore @Inject constructor(
     val DEFAULT_REPEAT_MODE = stringPreferencesKey("default_repeat_mode")
     val SUBTITLE_DELAY_MS = intPreferencesKey("subtitle_delay_ms")
     val AUDIO_DELAY_MS = intPreferencesKey("audio_delay_ms")
+    val LAST_PLAYER_TOOLS_TAB = stringPreferencesKey("last_player_tools_tab")
 
     val MAL_CLIENT_ID = stringPreferencesKey("mal_client_id")
     val MAL_USERNAME = stringPreferencesKey("mal_username")
@@ -257,6 +259,9 @@ class AppSettingsDataStore @Inject constructor(
       defaultRepeatMode = prefs[Keys.DEFAULT_REPEAT_MODE] ?: "off",
       subtitleDelayMs = prefs[Keys.SUBTITLE_DELAY_MS] ?: 0,
       audioDelayMs = prefs[Keys.AUDIO_DELAY_MS] ?: 0,
+      lastPlayerToolsTab = (prefs[Keys.LAST_PLAYER_TOOLS_TAB] ?: "cepat").let {
+        if (it in VALID_PLAYER_TOOLS_TABS) it else "cepat"
+      },
       malClientId = prefs[Keys.MAL_CLIENT_ID] ?: "",
       malUsername = prefs[Keys.MAL_USERNAME] ?: "",
       malAvatarUrl = prefs[Keys.MAL_AVATAR_URL] ?: "",
@@ -574,6 +579,11 @@ class AppSettingsDataStore @Inject constructor(
     context.dataStore.edit { prefs -> prefs[Keys.AUDIO_DELAY_MS] = delayMs.coerceIn(-5000, 5000) }
   }
 
+  suspend fun setLastPlayerToolsTab(tab: String) {
+    val safeTab = if (tab in VALID_PLAYER_TOOLS_TABS) tab else "cepat"
+    context.dataStore.edit { prefs -> prefs[Keys.LAST_PLAYER_TOOLS_TAB] = safeTab }
+  }
+
   // MAL Account setters
   suspend fun setMalClientId(clientId: String) {
     context.dataStore.edit { prefs -> prefs[Keys.MAL_CLIENT_ID] = clientId.trim() }
@@ -650,5 +660,9 @@ class AppSettingsDataStore @Inject constructor(
       prefs[Keys.SUBTITLE_DELAY_MS] = 0
       prefs[Keys.AUDIO_DELAY_MS] = 0
     }
+  }
+
+  private companion object {
+    val VALID_PLAYER_TOOLS_TABS = setOf("cepat", "audio", "subtitle", "video")
   }
 }
